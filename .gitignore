@@ -3,3 +3,5 @@
 *.zip
 *.bak
 *_Rapport.txt
+m32_dm7_converter
+m32_dm7_converter.cpp
