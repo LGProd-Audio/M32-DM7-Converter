@@ -1,4 +1,4 @@
-# M32 DM7 Converter — v10.0.0 Ultimate Edition
+# M32 DM7 Converter — v11.0.0 Pro Edition
 
 🇫🇷 **Français** | 🇬🇧 **English**
 
@@ -10,12 +10,12 @@
 
 ### 📦 Téléchargement & Installation
 Rendez-vous dans la section **[Releases](https://github.comLGProd-Audio/M32-DM7-Converter/releases)** pour télécharger l'installateur adapté à votre système :
-- **macOS (Apple Silicon & Intel) :** `M32DM7Converter_v10.0_macOS.pkg` (installateur dans `/Applications`) ou `M32DM7Converter_v10.0_macOS.zip` (archive portable).
-- **Windows (64-bit) :** `M32DM7Converter_v10.0_Windows_x64.exe` (exécutable autonome) ou `M32DM7Converter_v10.0_Windows_x64.zip` (archive portable).
+- **macOS (Apple Silicon & Intel) :** `M32DM7Converter_v11.0_macOS.pkg` (installateur dans `/Applications`) ou `M32DM7Converter_v11.0_macOS.zip` (archive portable).
+- **Windows (64-bit) :** `M32DM7Converter_v11.0_Windows_x64.exe` (exécutable autonome) ou `M32DM7Converter_v11.0_Windows_x64.zip` (archive portable).
 
 > **Note macOS (Gatekeeper) :** Lors de la première ouverture, faites un **clic droit > Ouvrir** sur `M32DM7Converter.app` (ou autorisez-la dans *Réglages Système > Confidentialité et sécurité*).
 
-### ✨ Fonctionnalités principales (v10.0.0)
+### ✨ Fonctionnalités principales (v11.0.0)
 - **Moteur binaire natif Yamaha MBDF :** Lecture et écriture directes des blocs mémoire actifs et des 30 emplacements de scènes internes d'un fichier `.dm7f`.
 - **Conversion complète des tranches (M32 ⇄ DM7) :**
   - **32 Entrées & 8 Aux In :** Noms, couleurs, gains préamplis, +48V, phase, filtres HPF, Gates, EQ paramétriques 4 bandes (`PEQ`, `LShv`, `HShv`, `LCut`, `HCut`), Compresseurs, Panoramiques, assignations DCA / Mute Groups, Faders et Mutes.
@@ -35,12 +35,12 @@ Rendez-vous dans la section **[Releases](https://github.comLGProd-Audio/M32-DM7-
 
 ### 📦 Download & Installation
 Go to the **[Releases](https://github.comLGProd-Audio/M32-DM7-Converter/releases)** page to download your build:
-- **macOS (Apple Silicon & Intel):** `M32DM7Converter_v10.0_macOS.pkg` (installer for `/Applications`) or `M32DM7Converter_v10.0_macOS.zip` (portable archive).
-- **Windows (64-bit):** `M32DM7Converter_v10.0_Windows_x64.exe` (standalone executable) or `M32DM7Converter_v10.0_Windows_x64.zip` (portable archive).
+- **macOS (Apple Silicon & Intel):** `M32DM7Converter_v11.0_macOS.pkg` (installer for `/Applications`) or `M32DM7Converter_v11.0_macOS.zip` (portable archive).
+- **Windows (64-bit):** `M32DM7Converter_v11.0_Windows_x64.exe` (standalone executable) or `M32DM7Converter_v11.0_Windows_x64.zip` (portable archive).
 
 > **macOS Gatekeeper Note:** On first launch, **Right-click > Open** on `M32DM7Converter.app` (or allow it under *System Settings > Privacy & Security*).
 
-### ✨ Key Features (v10.0.0)
+### ✨ Key Features (v11.0.0)
 - **Native Yamaha MBDF Binary Engine:** Direct read/write of active memory blocks and all 30 internal scene slots inside a `.dm7f` file.
 - **Full Channel & Bus Translation (M32 ⇄ DM7):**
   - **32 Input Channels & 8 Aux Ins:** Names, colors, preamp gains, +48V, phase invert, HPF, Gates, 4-band parametric EQs (`PEQ`, `LShv`, `HShv`, `LCut`, `HCut`), Compressors, Pan, DCA / Mute Group assignments, Faders, and Mutes.

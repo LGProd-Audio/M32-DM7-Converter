@@ -68,9 +68,9 @@ void extractEmbeddedTemplate() {
 
 void updateLanguageUI(HWND hwnd) {
     if (g_isEnglish) {
-        SetWindowTextW(hwnd, L"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v10.0.0 Ultimate — GNU GPLv3)");
+        SetWindowTextW(hwnd, L"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v11.0.0 Pro — GNU GPLv3)");
         SetWindowTextW(hBtnLang, L"FR / [EN]");
-        SetWindowTextW(hLblHdr1, L"1. Input File(s) or Folder (.scn / .dm7f) — Drag & Drop or Open:");
+        SetWindowTextW(hLblHdr1, L"1. Input File(s) or Folder (.scn / .shw / .dm7f) — Drag & Drop or Open:");
         SetWindowTextW(hLblHdr2, L"2. Yamaha DM7 Template File (embedded base.dm7f by default):");
         SetWindowTextW(hBtnOpen, L"Open...");
         SetWindowTextW(hBtnTpl, L"Template...");
@@ -81,9 +81,9 @@ void updateLanguageUI(HWND hwnd) {
         SetWindowTextW(hBtnAbout, L"About");
         SetWindowTextW(hBtnQuit, L"Quit");
     } else {
-        SetWindowTextW(hwnd, L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v10.0.0 Ultimate — Licence GNU GPLv3)");
+        SetWindowTextW(hwnd, L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v11.0.0 Pro — Licence GNU GPLv3)");
         SetWindowTextW(hBtnLang, L"[FR] / EN");
-        SetWindowTextW(hLblHdr1, L"1. Fichier(s) ou dossier (.scn / .dm7f) — Glissez-déposez ici ou cliquez sur Ouvrir :");
+        SetWindowTextW(hLblHdr1, L"1. Fichier(s) ou dossier (.scn / .shw / .dm7f) — Glissez-déposez ici ou cliquez sur Ouvrir :");
         SetWindowTextW(hLblHdr2, L"2. Fichier modèle Yamaha DM7 (base.dm7f embarqué par défaut) :");
         SetWindowTextW(hBtnOpen, L"Ouvrir...");
         SetWindowTextW(hBtnTpl, L"Modèle...");
@@ -99,7 +99,17 @@ void updateLanguageUI(HWND hwnd) {
 void updatePreviewForPath(const fs::path& p) {
     auto ext = p.extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-    if (ext == ".scn") {
+    if (ext == ".shw") {
+        auto shwScenes = parseM32ShowFile(toUtf8(p.wstring()));
+        std::ostringstream oss;
+        oss << "Show Midas/Behringer (.shw) : " << shwScenes.size() << " scène(s) détectée(s) !\r\n";
+        oss << "----------------------------------------------------------------------------------\r\n";
+        for (size_t s = 0; s < shwScenes.size(); ++s) {
+            oss << "Scene " << std::setw(3) << (s + 1) << " : \"" << shwScenes[s].sceneName << "\" | Stereo Links: "
+                << shwScenes[s].linkCount << " | EQ: " << shwScenes[s].eqActive << " | Comp: " << shwScenes[s].dynActive << "\r\n";
+        }
+        SetWindowTextW(hEditPrev, toWide(oss.str()).c_str());
+    } else if (ext == ".scn") {
         ShowParseResult parsed = parseM32SceneFile(toUtf8(p.wstring()));
         std::ostringstream oss;
         oss << "Scène : \"" << parsed.sceneName << "\" | Stereo Links: " << parsed.linkCount
@@ -127,12 +137,12 @@ void loadInputPaths(const std::vector<fs::path>& paths) {
             for (const auto& entry : fs::directory_iterator(p)) {
                 auto ext = entry.path().extension().string();
                 std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-                if (ext == ".scn" || ext == ".dm7f") g_batchFiles.push_back(entry.path());
+                if (ext == ".scn" || ext == ".shw" || ext == ".dm7f") g_batchFiles.push_back(entry.path());
             }
         } else {
             auto ext = p.extension().string();
             std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-            if (ext == ".scn" || ext == ".dm7f") g_batchFiles.push_back(p);
+            if (ext == ".scn" || ext == ".shw" || ext == ".dm7f") g_batchFiles.push_back(p);
         }
     }
     std::sort(g_batchFiles.begin(), g_batchFiles.end());
@@ -150,9 +160,9 @@ void loadInputPaths(const std::vector<fs::path>& paths) {
         SetWindowTextW(hEditIn, f.wstring().c_str());
         auto ext = f.extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-        fs::path outP = f.parent_path() / (f.stem().wstring() + (ext == ".scn" ? L"_DM7.dm7f" : L"_M32.scn"));
+        fs::path outP = f.parent_path() / (f.stem().wstring() + ((ext == ".scn" || ext == ".shw") ? L"_DM7.dm7f" : L"_M32.scn"));
         SetWindowTextW(hEditOut, outP.wstring().c_str());
-        SetWindowTextW(hLblDir, ext == ".scn"
+        SetWindowTextW(hLblDir, (ext == ".scn" || ext == ".shw")
             ? L"Sens : Midas M32 (.scn) -> Yamaha DM7 (.dm7f complet + Rapport)"
             : L"Sens : Yamaha DM7 (.dm7f) -> Midas M32 (.scn complet)");
     } else {
@@ -243,7 +253,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             } else if (id == ID_BTN_OPEN) {
                 wchar_t fileBuf[4096] = {0};
                 OPENFILENAMEW ofn{}; ofn.lStructSize = sizeof(ofn); ofn.hwndOwner = hwnd;
-                ofn.lpstrFilter = L"Fichiers M32 / DM7 (*.scn;*.dm7f)\0*.scn;*.dm7f\0Tous les fichiers\0*.*\0";
+                ofn.lpstrFilter = L"Fichiers M32 / DM7 (*.scn;*.shw;*.dm7f)\0*.scn;*.shw;*.dm7f\0Tous les fichiers\0*.*\0";
                 ofn.lpstrFile = fileBuf; ofn.nMaxFile = 4096;
                 ofn.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_ALLOWMULTISELECT;
                 if (GetOpenFileNameW(&ofn)) {
@@ -300,11 +310,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                             GetWindowTextW(hEditOut, outBuf, MAX_PATH);
                             outP = outBuf;
                         } else {
-                            outP = f.parent_path() / (f.stem().wstring() + (ext == ".scn" ? L"_DM7.dm7f" : L"_M32.scn"));
+                            outP = f.parent_path() / (f.stem().wstring() + ((ext == ".scn" || ext == ".shw") ? L"_DM7.dm7f" : L"_M32.scn"));
                         }
-                        ConvertResult res = (ext == ".scn")
-                            ? writeDM7FromScenesEx({ parseM32SceneFile(toUtf8(f.wstring())) }, toUtf8(outP.wstring()), tplPath, forceDante)
-                            : convertDM7ToM32Ex(toUtf8(f.wstring()), toUtf8(outP.wstring()));
+                        ConvertResult res;
+                        if (ext == ".shw") res = writeDM7FromScenesEx(parseM32ShowFile(toUtf8(f.wstring())), toUtf8(outP.wstring()), tplPath, forceDante);
+                        else if (ext == ".scn") res = writeDM7FromScenesEx({ parseM32SceneFile(toUtf8(f.wstring())) }, toUtf8(outP.wstring()), tplPath, forceDante);
+                        else res = convertDM7ToM32Ex(toUtf8(f.wstring()), toUtf8(outP.wstring()));
                         if (res.success) { okCount++; lastOut = outP; }
                         else lastErr = res.errorMessage;
                     }
@@ -323,11 +334,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             } else if (id == ID_BTN_ABOUT) {
                 std::string ghUrl = std::string("https://github.com") + "LGProd-Audio";
                 std::wstring msg = g_isEnglish
-                    ? L"M32 DM7 Converter — Version 10.0.0 Ultimate (Windows x64)\n\n"
+                    ? L"M32 DM7 Converter — Version 11.0.0 Pro (Windows x64)\n\n"
                       L"Bidirectional Midas M32-Edit <-> Yamaha DM7 Editor Converter\n\n"
                       L"Developed by: LGProd-Audio\nDate: December 2026\nGitHub: https://github.com"
                       L"License: GNU General Public License v3 (GNU GPLv3)\n\nOpen LGProd-Audio GitHub page?"
-                    : L"M32 DM7 Converter — Version 10.0.0 Ultimate (Windows x64)\n\n"
+                    : L"M32 DM7 Converter — Version 11.0.0 Pro (Windows x64)\n\n"
                       L"Convertisseur bidirectionnel Midas M32-Edit <-> Yamaha DM7 Editor\n\n"
                       L"Développé par : LGProd-Audio\nDate : Décembre 2026\nGitHub : https://github.com"
                       L"Licence : GNU General Public License v3 (GNU GPLv3)\n\nVoulez-vous ouvrir la page GitHub de LGProd-Audio ?";
@@ -347,6 +358,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     extractEmbeddedTemplate();
+    int argc = 0;
+    LPWSTR* argvW = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argvW && argc > 1) {
+        std::vector<std::string> args;
+        for (int i = 0; i < argc; ++i) args.push_back(toUtf8(argvW[i]));
+        LocalFree(argvW);
+        int cliRet = runCliMode(args, g_embeddedBasePath);
+        if (cliRet >= 0) return cliRet;
+    }
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInst;
@@ -357,7 +377,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     RegisterClassW(&wc);
 
     HWND hwnd = CreateWindowExW(0, L"M32DM7ConverterClass",
-        L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v10.0.0 Ultimate — Licence GNU GPLv3)",
+        L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v11.0.0 Pro — Licence GNU GPLv3)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 690, 510, nullptr, nullptr, hInst, nullptr);
 

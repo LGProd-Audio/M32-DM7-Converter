@@ -79,6 +79,7 @@ struct GateData { bool on = false; double threshold = -60.0; double range = 60.0
 struct CompData { bool on = false; double threshold = 0.0; double ratio = 3.0; double makeup = 0.0; double attack = 10.0; double release = 100.0; };
 struct SendData { bool on = false; double levelDb = -100.0; bool postFader = true; };
 struct FXSlotData { int slot = 1; std::string type = "HALL"; double param1 = 1.8; double param2 = 20.0; };
+struct GEQSlotData { int slot = 5; std::string type = ""; float bands[31] = {0}; bool active = false; };
 
 struct StripData {
     std::string type = "CH";
@@ -106,7 +107,8 @@ struct StripData {
 struct ShowParseResult {
     std::string sceneName = "Scene";
     std::map<std::string, StripData> strips;
-    FXSlotData fx[4];
+    FXSlotData fx[8];
+    GEQSlotData geq[4];
     int eqActive = 0;
     int dynActive = 0;
     int sendActive = 0;
@@ -404,8 +406,9 @@ inline void patchMBDFMemoryBlock(std::vector<uint8_t>& dec, std::map<std::string
     }
 }
 
-inline ShowParseResult parseM32SceneFile(const std::string& inputPath) {
+inline ShowParseResult parseM32Stream(std::istream& inStream, const std::string& defaultSceneName = "Scene") {
     ShowParseResult res;
+    res.sceneName = defaultSceneName;
     auto initStrip = [&](const std::string& type, int idx, const std::string& defName) {
         StripData st; st.type = type; st.index = idx; st.name = defName;
         res.strips[type + "_" + std::to_string(idx)] = st;
@@ -418,11 +421,8 @@ inline ShowParseResult parseM32SceneFile(const std::string& inputPath) {
     initStrip("MAIN", 1, "Main LR");
     initStrip("MAIN", 2, "Mono/C");
 
-    std::ifstream inFile(inputPath);
-    if (!inFile.is_open()) throw std::runtime_error("Impossible d'ouvrir le fichier source M32 (.scn).");
-
     std::string line;
-    while (std::getline(inFile, line)) {
+    while (std::getline(inStream, line)) {
         line = trim(line);
         if (line.empty()) continue;
         if (line[0] == '#') {
@@ -461,16 +461,28 @@ inline ShowParseResult parseM32SceneFile(const std::string& inputPath) {
 
         if (parts[1] == "fx") {
             int fxIdx = 0; try { fxIdx = std::stoi(parts[2]); } catch (...) {}
-            if (fxIdx >= 1 && fxIdx <= 4) {
+            if (fxIdx >= 1 && fxIdx <= 8) {
                 res.fx[fxIdx - 1].slot = fxIdx;
                 if (line.find("/type ") != std::string::npos) {
                     auto tok = split(line, ' ');
-                    if (tok.size() >= 2) res.fx[fxIdx - 1].type = tok[1];
+                    if (tok.size() >= 2) {
+                        res.fx[fxIdx - 1].type = tok[1];
+                        if (fxIdx >= 5 && (tok[1].find("GEQ") != std::string::npos || tok[1].find("TEQ") != std::string::npos)) {
+                            res.geq[fxIdx - 5].slot = fxIdx;
+                            res.geq[fxIdx - 5].type = tok[1];
+                            res.geq[fxIdx - 5].active = true;
+                        }
+                    }
                 } else if (line.find("/par ") != std::string::npos) {
                     auto tok = split(line, ' ');
                     if (tok.size() >= 3) {
                         try { res.fx[fxIdx - 1].param1 = std::stod(tok[1]); } catch (...) {}
                         try { res.fx[fxIdx - 1].param2 = std::stod(tok[2]); } catch (...) {}
+                    }
+                    if (fxIdx >= 5) {
+                        for (size_t b = 1; b < tok.size() && b <= 31; ++b) {
+                            try { res.geq[fxIdx - 5].bands[b - 1] = std::stof(tok[b]); } catch (...) {}
+                        }
                     }
                 }
             }
@@ -582,6 +594,49 @@ inline ShowParseResult parseM32SceneFile(const std::string& inputPath) {
     return res;
 }
 
+
+inline ShowParseResult parseM32SceneFile(const std::string& inputPath) {
+    std::ifstream inFile(inputPath);
+    if (!inFile.is_open()) throw std::runtime_error("Impossible d'ouvrir le fichier source M32 (.scn).");
+    return parseM32Stream(inFile, "Scene");
+}
+
+inline std::vector<ShowParseResult> parseM32ShowFile(const std::string& shwPath) {
+    std::ifstream inFile(shwPath);
+    if (!inFile.is_open()) throw std::runtime_error("Impossible d'ouvrir le fichier Show M32 (.shw).");
+    std::vector<ShowParseResult> scenes;
+    std::stringstream currentSceneBuf;
+    std::string currentName = "Scene 1";
+    bool inScene = false;
+    std::string line;
+    while (std::getline(inFile, line)) {
+        std::string tr = trim(line);
+        if (tr.rfind("scene ", 0) == 0 || (tr.size() > 5 && tr[0] == '#' && tr.find("scene") != std::string::npos)) {
+            if (inScene) {
+                currentSceneBuf.seekg(0);
+                scenes.push_back(parseM32Stream(currentSceneBuf, currentName));
+                currentSceneBuf.str("");
+                currentSceneBuf.clear();
+            }
+            inScene = true;
+            std::string extracted = extractM32Name(tr);
+            currentName = extracted.empty() ? ("Scene " + std::to_string(scenes.size() + 1)) : extracted;
+        } else if (inScene && !tr.empty() && tr[0] == '/') {
+            currentSceneBuf << tr << "\n";
+        }
+    }
+    if (inScene) {
+        currentSceneBuf.seekg(0);
+        scenes.push_back(parseM32Stream(currentSceneBuf, currentName));
+    }
+    if (scenes.empty()) {
+        inFile.clear();
+        inFile.seekg(0);
+        scenes.push_back(parseM32Stream(inFile, "Show Main"));
+    }
+    return scenes;
+}
+
 inline ConvertResult writeDM7FromScenesEx(const std::vector<ShowParseResult>& scenes, const std::string& outputPath, const std::string& templateDm7Path, bool forceDantePatch) {
     using namespace MBDFOffsets;
     try {
@@ -599,16 +654,20 @@ inline ConvertResult writeDM7FromScenesEx(const std::vector<ShowParseResult>& sc
         struct ZlibChunk { size_t offset; size_t origCompSize; std::vector<uint8_t> newCompData; };
         std::vector<ZlibChunk> chunks;
         int sceneSlotIdx = 0;
+        size_t detectedCurrentSize = 0;
 
         for (size_t pos = 0; pos + 2 < fileData.size(); ++pos) {
             if (fileData[pos] == 0x78 && (fileData[pos+1] == 0x9c || fileData[pos+1] == 0xda || fileData[pos+1] == 0x01)) {
                 std::vector<uint8_t> dec;
                 size_t compRead = 0;
                 if (decompressZlibAt(fileData, pos, dec, compRead)) {
-                    if (dec.size() == kCurrentBlockSize || dec.size() == kSceneBlockSize) {
+                    bool isMemoryBlock = (dec.size() == kCurrentBlockSize || dec.size() == kSceneBlockSize || dec.size() > 280000);
+                    if (isMemoryBlock) {
+                        if (detectedCurrentSize == 0) detectedCurrentSize = dec.size();
+                        bool isSceneSlot = (dec.size() != detectedCurrentSize) || (chunks.size() >= 2);
                         size_t shift = (dec.size() == kSceneBlockSize) ? kSceneBlockShift : 0;
                         ShowParseResult targetScene = scenes[0];
-                        if (dec.size() == kSceneBlockSize && scenes.size() > 1) {
+                        if (isSceneSlot && scenes.size() > 1) {
                             targetScene = scenes[std::min(static_cast<size_t>(sceneSlotIdx), scenes.size() - 1)];
                             sceneSlotIdx++;
                         }
@@ -662,7 +721,21 @@ inline ConvertResult writeDM7FromScenesEx(const std::vector<ShowParseResult>& sc
             for (int f = 0; f < 4; ++f) {
                 logFile << "FX " << (f+1) << " : " << s0.fx[f].type << " (Par1: " << s0.fx[f].param1 << ", Par2: " << s0.fx[f].param2 << ")\n";
             }
-            logFile << "\n--- DETAIL DES 32 TRANCHES (SCENE 1) ---\n";
+                    logFile << "\n--- EGALISEURS GRAPHIQUES GEQ 31 BANDES (M32 FX 5..8) ---\n";
+        bool hasGeq = false;
+        for (int g = 0; g < 4; ++g) {
+            if (s0.geq[g].active) {
+                hasGeq = true;
+                logFile << "FX " << s0.geq[g].slot << " (" << s0.geq[g].type << ") : ";
+                for (int b = 0; b < 31; ++b) {
+                    if (std::abs(s0.geq[g].bands[b]) > 0.1f) logFile << "B" << (b+1) << ":" << std::showpos << s0.geq[g].bands[b] << std::noshowpos << "dB ";
+                }
+                logFile << "\n";
+            }
+        }
+        if (!hasGeq) logFile << "Aucun rack GEQ actif detecte.\n";
+
+        logFile << "\n--- DETAIL DES 32 TRANCHES (SCENE 1) ---\n";
             for (int i = 1; i <= 32; ++i) {
                 const auto& st = s0.strips.at("CH_" + std::to_string(i));
                 logFile << "CH " << std::setw(2) << i << " : \"" << st.name << "\" (" << st.color << (st.stereoLinked ? ", STEREO" : "")
@@ -705,7 +778,7 @@ inline ConvertResult convertDM7ToM32Ex(const std::string& inputPath, const std::
         for (size_t pos = 0; pos + 2 < fileData.size(); ++pos) {
             if (fileData[pos] == 0x78 && (fileData[pos+1] == 0x9c || fileData[pos+1] == 0xda || fileData[pos+1] == 0x01)) {
                 size_t compRead = 0;
-                if (decompressZlibAt(fileData, pos, dec, compRead) && dec.size() == kCurrentBlockSize) { foundCurrent = true; break; }
+                if (decompressZlibAt(fileData, pos, dec, compRead) && (dec.size() == kCurrentBlockSize || dec.size() > 280000)) { foundCurrent = true; break; }
             }
         }
         if (!foundCurrent) return {false, "Bloc mémoire actif Current introuvable dans le projet DM7."};
@@ -805,4 +878,36 @@ inline ConvertResult convertDM7ToM32Ex(const std::string& inputPath, const std::
 
 inline bool convertDM7ToM32(const std::string& inputPath, const std::string& outputPath) {
     return convertDM7ToM32Ex(inputPath, outputPath).success;
+}
+
+inline int runCliMode(const std::vector<std::string>& args, const std::string& defaultTplPath) {
+    std::string inPath, outPath, tplPath = defaultTplPath;
+    bool dante = false;
+    for (size_t i = 1; i < args.size(); ++i) {
+        if ((args[i] == "--in" || args[i] == "-i") && i + 1 < args.size()) inPath = args[++i];
+        else if ((args[i] == "--out" || args[i] == "-o") && i + 1 < args.size()) outPath = args[++i];
+        else if ((args[i] == "--tpl" || args[i] == "-t") && i + 1 < args.size()) tplPath = args[++i];
+        else if (args[i] == "--dante") dante = true;
+        else if (args[i] == "--help" || args[i] == "-h") {
+            std::cout << "M32 DM7 Converter v11.0.0 CLI (LGProd-Audio)\n"
+                      << "Usage: M32DM7Converter --in <file.scn|.shw|.dm7f> [--out <output>] [--tpl <base.dm7f>] [--dante]\n";
+            return 0;
+        }
+    }
+    if (inPath.empty()) return -1;
+    std::string ext = inPath.substr(inPath.find_last_of('.'));
+    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+    if (outPath.empty()) {
+        std::string base = inPath.substr(0, inPath.find_last_of('.'));
+        outPath = (ext == ".dm7f") ? (base + "_M32.scn") : (base + "_DM7.dm7f");
+    }
+    ConvertResult res;
+    if (ext == ".shw") res = writeDM7FromScenesEx(parseM32ShowFile(inPath), outPath, tplPath, dante);
+    else if (ext == ".scn") res = writeDM7FromScenesEx({ parseM32SceneFile(inPath) }, outPath, tplPath, dante);
+    else if (ext == ".dm7f") res = convertDM7ToM32Ex(inPath, outPath);
+    else { std::cerr << "Extension non supportee: " << ext << "\n"; return 1; }
+
+    if (res.success) { std::cout << "[OK] Converti avec succes -> " << outPath << "\n"; return 0; }
+    std::cerr << "[ERREUR] " << res.errorMessage << "\n";
+    return 1;
 }

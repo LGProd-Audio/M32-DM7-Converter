@@ -52,7 +52,7 @@
 - (void)showAboutPanel:(id)sender {
     NSAlert *alert = [[NSAlert alloc] init];
     if (self.isEnglish) {
-        alert.messageText = @"M32 DM7 Converter — Version 10.0 Ultimate Edition";
+        alert.messageText = @"M32 DM7 Converter — Version 11.0.0 Pro Edition";
         alert.informativeText = @"Bidirectional Midas M32-Edit <-> Yamaha DM7 Editor Converter\n\n"
                                 @"Developed by: LGProd-Audio\n"
                                 @"Date: December 2026\n"
@@ -61,7 +61,7 @@
         [alert addButtonWithTitle:@"Close"];
         [alert addButtonWithTitle:@"Open GitHub"];
     } else {
-        alert.messageText = @"M32 DM7 Converter — Version 10.0 Ultimate Edition";
+        alert.messageText = @"M32 DM7 Converter — Version 11.0.0 Pro Edition";
         alert.informativeText = @"Convertisseur bidirectionnel Midas M32-Edit <-> Yamaha DM7 Editor\n\n"
                                 @"Développé par : LGProd-Audio\n"
                                 @"Date : Décembre 2026\n"
@@ -90,8 +90,8 @@
 - (void)toggleLanguage:(id)sender {
     self.isEnglish = (self.langSwitch.selectedSegment == 1);
     if (self.isEnglish) {
-        [self.window setTitle:@"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v10.0 Ultimate — GNU GPLv3)"];
-        self.headerLabel.stringValue = @"1. Input File(s) or Folder (.scn / .dm7f) — Drag & Drop or Open:";
+        [self.window setTitle:@"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v11.0.0 Pro — GNU GPLv3)"];
+        self.headerLabel.stringValue = @"1. Input File(s) or Folder (.scn / .shw / .dm7f) — Drag & Drop or Open:";
         self.tplLabel.stringValue = @"2. Yamaha DM7 Template File (embedded base.dm7f by default):";
         self.browseInputBtn.title = @"Open...";
         self.browseTplBtn.title = @"Template...";
@@ -102,8 +102,8 @@
         self.aboutButton.title = @"About";
         self.quitButton.title = @"Quit";
     } else {
-        [self.window setTitle:@"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v10.0 Ultimate — Licence GNU GPLv3)"];
-        self.headerLabel.stringValue = @"1. Fichier(s) ou dossier (.scn / .dm7f) — Glissez-déposez ici ou cliquez sur Ouvrir :";
+        [self.window setTitle:@"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v11.0.0 Pro — Licence GNU GPLv3)"];
+        self.headerLabel.stringValue = @"1. Fichier(s) ou dossier (.scn / .shw / .dm7f) — Glissez-déposez ici ou cliquez sur Ouvrir :";
         self.tplLabel.stringValue = @"2. Fichier modèle Yamaha DM7 (base.dm7f embarqué par défaut) :";
         self.browseInputBtn.title = @"Ouvrir...";
         self.browseTplBtn.title = @"Modèle...";
@@ -224,7 +224,17 @@
 - (void)updatePreviewForURL:(NSURL *)url {
     if (!url) return;
     NSString *ext = url.pathExtension.lowercaseString;
-    if ([ext isEqualToString:@"scn"]) {
+    if ([ext isEqualToString:@"shw"]) {
+        auto shwScenes = parseM32ShowFile([url.path UTF8String]);
+        std::ostringstream oss;
+        oss << "Show Midas/Behringer (.shw) : " << shwScenes.size() << " scène(s) détectée(s) prêtes à injecter dans DM7 !\n";
+        oss << "----------------------------------------------------------------------------------\n";
+        for (size_t s = 0; s < shwScenes.size(); ++s) {
+            oss << "Scene " << std::setw(3) << (s + 1) << " : \"" << shwScenes[s].sceneName << "\" | Stereo Links: "
+                << shwScenes[s].linkCount << " | EQ: " << shwScenes[s].eqActive << " | Comp: " << shwScenes[s].dynActive << "\n";
+        }
+        self.previewTextView.string = [NSString stringWithUTF8String:oss.str().c_str()];
+    } else if ([ext isEqualToString:@"scn"] || [ext isEqualToString:@"shw"]) {
         ShowParseResult parsed = parseM32SceneFile([url.path UTF8String]);
         std::ostringstream oss;
         oss << "Scène : \"" << parsed.sceneName << "\" | Stereo Links: " << parsed.linkCount
@@ -260,11 +270,11 @@
             NSArray *items = [fm contentsOfDirectoryAtURL:u includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:nil];
             for (NSURL *sub in items) {
                 NSString *e = sub.pathExtension.lowercaseString;
-                if ([e isEqualToString:@"scn"] || [e isEqualToString:@"dm7f"]) [validFiles addObject:sub];
+                if ([e isEqualToString:@"scn"] || [e isEqualToString:@"shw"] || [e isEqualToString:@"dm7f"]) [validFiles addObject:sub];
             }
         } else {
             NSString *e = u.pathExtension.lowercaseString;
-            if ([e isEqualToString:@"scn"] || [e isEqualToString:@"dm7f"]) [validFiles addObject:u];
+            if ([e isEqualToString:@"scn"] || [e isEqualToString:@"shw"] || [e isEqualToString:@"dm7f"]) [validFiles addObject:u];
         }
     }
     if (validFiles.count == 0) { self.convertButton.enabled = NO; return; }
@@ -277,7 +287,7 @@
         self.inputPathField.stringValue = url.path;
         NSString *ext = url.pathExtension.lowercaseString;
         NSString *basePath = [url.path stringByDeletingPathExtension];
-        if ([ext isEqualToString:@"scn"]) {
+        if ([ext isEqualToString:@"scn"] || [ext isEqualToString:@"shw"]) {
             self.directionLabel.stringValue = @"Sens : Midas M32 (.scn) -> Yamaha DM7 (.dm7f complet + Rapport)";
             self.outputPathField.stringValue = [basePath stringByAppendingString:@"_DM7.dm7f"];
         } else {
@@ -339,9 +349,10 @@
                 ? [self.outputPathField.stringValue UTF8String]
                 : [[[u.path stringByDeletingPathExtension] stringByAppendingString:([ext isEqualToString:@"scn"] ? @"_DM7.dm7f" : @"_M32.scn")] UTF8String];
 
-            bool ok = ([ext isEqualToString:@"scn"])
-                ? convertM32ToDM7(inPath, outPath, tplPath, forceDante)
-                : convertDM7ToM32(inPath, outPath);
+            bool ok = false;
+            if ([ext isEqualToString:@"shw"]) ok = writeDM7FromScenes(parseM32ShowFile(inPath), outPath, tplPath, forceDante);
+            else if ([ext isEqualToString:@"scn"]) ok = convertM32ToDM7(inPath, outPath, tplPath, forceDante);
+            else ok = convertDM7ToM32(inPath, outPath);
             if (ok) {
                 okCount++;
                 lastOutURL = [NSURL fileURLWithPath:[NSString stringWithUTF8String:outPath.c_str()]];
@@ -368,6 +379,14 @@
 
 int main(int argc, const char * argv[]) {
     @autoreleasepool {
+        if (argc > 1) {
+            std::vector<std::string> args;
+            for (int i = 0; i < argc; ++i) args.emplace_back(argv[i]);
+            NSString *bBase = [[NSBundle mainBundle] pathForResource:@"base" ofType:@"dm7f"];
+            std::string defTpl = bBase ? [bBase UTF8String] : "";
+            int cliRet = runCliMode(args, defTpl);
+            if (cliRet >= 0) return cliRet;
+        }
         NSApplication *app = [NSApplication sharedApplication];
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
         AppDelegate *delegate = [[AppDelegate alloc] init];
