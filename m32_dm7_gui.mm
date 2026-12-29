@@ -172,7 +172,7 @@
     self.mergeScenesCheckBox.frame = NSMakeRect(20, 308, 640, 20);
     [dv addSubview:self.mergeScenesCheckBox];
 
-    self.directionLabel = [NSTextField labelWithString:@"Mode : En attente d'un fichier ou dossier source"];
+    self.directionLabel = [NSTextField labelWithString:self.isEnglish ? @"Mode: Waiting for source file or folder" : @"Mode : En attente d'un fichier ou dossier source"];
     self.directionLabel.frame = NSMakeRect(20, 278, 640, 20);
     self.directionLabel.textColor = [NSColor secondaryLabelColor];
     [dv addSubview:self.directionLabel];
@@ -190,7 +190,7 @@
     self.previewTextView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 620, 136)];
     self.previewTextView.editable = NO;
     self.previewTextView.font = [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
-    self.previewTextView.string = @"Aperçu des tranches (glissez un fichier .scn ou .dm7f pour inspecter les voies)...";
+    self.previewTextView.string = self.isEnglish ? @"Channel preview (drag & drop a .scn, .shw, or .dm7f file to inspect)..." : @"Aperçu des tranches (glissez un fichier .scn, .shw ou .dm7f pour inspecter les voies)...";
     scrollView.documentView = self.previewTextView;
     [dv addSubview:scrollView];
 
@@ -288,16 +288,16 @@
         NSString *ext = url.pathExtension.lowercaseString;
         NSString *basePath = [url.path stringByDeletingPathExtension];
         if ([ext isEqualToString:@"scn"] || [ext isEqualToString:@"shw"]) {
-            self.directionLabel.stringValue = @"Sens : Midas M32 (.scn) -> Yamaha DM7 (.dm7f complet + Rapport)";
+            self.directionLabel.stringValue = self.isEnglish ? @"Direction: Midas M32 (.scn/.shw) -> Yamaha DM7 (.dm7f + Patch List)" : @"Sens : Midas M32 (.scn/.shw) -> Yamaha DM7 (.dm7f complet + Fiche Patch)";
             self.outputPathField.stringValue = [basePath stringByAppendingString:@"_DM7.dm7f"];
         } else {
-            self.directionLabel.stringValue = @"Sens : Yamaha DM7 (.dm7f) -> Midas M32 (.scn complet)";
+            self.directionLabel.stringValue = self.isEnglish ? @"Direction: Yamaha DM7 (.dm7f) -> Midas M32 (.scn)" : @"Sens : Yamaha DM7 (.dm7f) -> Midas M32 (.scn complet)";
             self.outputPathField.stringValue = [basePath stringByAppendingString:@"_M32.scn"];
         }
         self.outputPathField.enabled = YES;
     } else {
-        self.inputPathField.stringValue = [NSString stringWithFormat:@"%lu fichiers sélectionnés (Batch / Multi-Scènes)", (unsigned long)validFiles.count];
-        self.directionLabel.stringValue = [NSString stringWithFormat:@"Mode Lot : %lu fichiers prêts", (unsigned long)validFiles.count];
+        self.inputPathField.stringValue = [NSString stringWithFormat:self.isEnglish ? @"%lu files selected (Batch / Multi-Scene Show)" : @"%lu fichiers sélectionnés (Batch / Multi-Scènes)", (unsigned long)validFiles.count];
+        self.directionLabel.stringValue = [NSString stringWithFormat:self.isEnglish ? @"Batch Mode: %lu files ready" : @"Mode Lot : %lu fichiers prêts", (unsigned long)validFiles.count];
         NSURL *firstDir = [validFiles.firstObject URLByDeletingLastPathComponent];
         self.outputPathField.stringValue = [[firstDir URLByAppendingPathComponent:@"Show_Complet_DM7.dm7f"] path];
         self.outputPathField.enabled = YES;
@@ -361,7 +361,7 @@
     }
 
     if (okCount > 0 && lastOutURL) {
-        self.statusLabel.stringValue = [NSString stringWithFormat:@"%d scène(s) convertie(s) avec succès !", okCount];
+        self.statusLabel.stringValue = [NSString stringWithFormat:self.isEnglish ? @"%d scene(s) converted successfully!" : @"%d scène(s) convertie(s) avec succès !", okCount];
         self.statusLabel.textColor = [NSColor systemGreenColor];
         [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[lastOutURL]];
         NSString *repPath = [lastOutURL.path stringByAppendingString:@"_Rapport.txt"];
@@ -369,7 +369,7 @@
             [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:repPath]];
         }
     } else {
-        self.statusLabel.stringValue = @"Erreur lors de la conversion.";
+        self.statusLabel.stringValue = self.isEnglish ? @"Conversion error." : @"Erreur lors de la conversion.";
         self.statusLabel.textColor = [NSColor systemRedColor];
     }
 }

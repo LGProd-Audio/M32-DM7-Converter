@@ -148,7 +148,7 @@ void loadInputPaths(const std::vector<fs::path>& paths) {
     std::sort(g_batchFiles.begin(), g_batchFiles.end());
 
     if (g_batchFiles.empty()) {
-        SetWindowTextW(hLblDir, L"Mode : Aucun fichier .scn ou .dm7f valide détecté.");
+        SetWindowTextW(hLblDir, g_isEnglish ? L"Mode: No valid .scn, .shw, or .dm7f file detected." : L"Mode : Aucun fichier .scn, .shw ou .dm7f valide détecté.");
         EnableWindow(hBtnConvert, FALSE);
         return;
     }
@@ -163,14 +163,14 @@ void loadInputPaths(const std::vector<fs::path>& paths) {
         fs::path outP = f.parent_path() / (f.stem().wstring() + ((ext == ".scn" || ext == ".shw") ? L"_DM7.dm7f" : L"_M32.scn"));
         SetWindowTextW(hEditOut, outP.wstring().c_str());
         SetWindowTextW(hLblDir, (ext == ".scn" || ext == ".shw")
-            ? L"Sens : Midas M32 (.scn) -> Yamaha DM7 (.dm7f complet + Rapport)"
-            : L"Sens : Yamaha DM7 (.dm7f) -> Midas M32 (.scn complet)");
+            ? g_isEnglish ? L"Direction: Midas M32 (.scn/.shw) -> Yamaha DM7 (.dm7f + Patch List)" : L"Sens : Midas M32 (.scn/.shw) -> Yamaha DM7 (.dm7f complet + Fiche Patch)"
+            : g_isEnglish ? L"Direction: Yamaha DM7 (.dm7f) -> Midas M32 (.scn)" : L"Sens : Yamaha DM7 (.dm7f) -> Midas M32 (.scn complet)");
     } else {
-        std::wstring msg = std::to_wstring(g_batchFiles.size()) + L" fichiers sélectionnés (Batch / Multi-Scènes)";
+        std::wstring msg = std::to_wstring(g_batchFiles.size()) + (g_isEnglish ? L" files selected (Batch / Multi-Scene Show)" : L" fichiers sélectionnés (Batch / Multi-Scènes)");
         SetWindowTextW(hEditIn, msg.c_str());
         fs::path outShow = g_batchFiles[0].parent_path() / L"Show_Complet_DM7.dm7f";
         SetWindowTextW(hEditOut, outShow.wstring().c_str());
-        SetWindowTextW(hLblDir, L"Mode Lot prêt (Conversion individuelle ou Show Multi-Scènes)");
+        SetWindowTextW(hLblDir, g_isEnglish ? L"Batch Mode ready (Individual conversion or Multi-Scene Show)" : L"Mode Lot prêt (Conversion individuelle ou Show Multi-Scènes)");
     }
     EnableWindow(hBtnConvert, TRUE);
     SetWindowTextW(hLblStatus, L"");
@@ -215,13 +215,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             hChkDante = mkChk(L"", 20, 128, 635, 20, ID_CHK_DANTE);
             hChkMerge = mkChk(L"", 20, 152, 635, 20, ID_CHK_MERGE);
 
-            hLblDir = mkLbl(L"Mode : En attente d'un fichier ou dossier source", 20, 180, 635, 20, ID_LBL_DIR);
+            hLblDir = mkLbl(g_isEnglish ? L"Mode: Waiting for source file or folder" : L"Mode : En attente d'un fichier ou dossier source", 20, 180, 635, 20, ID_LBL_DIR);
             hEditOut = mkEdit(20, 204, 515, 24, ID_EDIT_OUT, ES_AUTOHSCROLL);
             hBtnOut = mkBtn(L"Enregistrer sous...", 545, 203, 110, 26, ID_BTN_OUT);
 
             hEditPrev = mkEdit(20, 240, 635, 145, ID_EDIT_PREV, ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_HSCROLL);
             SendMessage(hEditPrev, WM_SETFONT, (WPARAM)hMono, TRUE);
-            SetWindowTextW(hEditPrev, L"Aperçu des tranches (glissez un fichier .scn ou .dm7f pour inspecter les voies)...");
+            SetWindowTextW(hEditPrev, g_isEnglish ? L"Channel preview (drag & drop a .scn, .shw, or .dm7f file to inspect)..." : L"Aperçu des tranches (glissez un fichier .scn, .shw ou .dm7f pour inspecter les voies)...");
 
             hBtnConvert = mkBtn(L"Convertir + Patch HTML/CSV", 20, 398, 210, 34, ID_BTN_CONVERT);
             EnableWindow(hBtnConvert, FALSE);
@@ -322,7 +322,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 }
 
                 if (okCount > 0) {
-                    std::wstring st = std::to_wstring(okCount) + L" scène(s) convertie(s) avec succès !";
+                    std::wstring st = std::to_wstring(okCount) + (g_isEnglish ? L" scene(s) converted successfully!" : L" scène(s) convertie(s) avec succès !");
                     SetWindowTextW(hLblStatus, st.c_str());
                     ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + lastOut.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
                     fs::path htmlP = lastOut.wstring() + L"_PatchList.html";
@@ -330,7 +330,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     fs::path repP = lastOut.wstring() + L"_Rapport.txt";
                     if (fs::exists(repP)) ShellExecuteW(nullptr, L"open", repP.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
                 } else {
-                    std::wstring errW = L"Erreur : " + toWide(lastErr.empty() ? "Échec de conversion" : lastErr);
+                    std::wstring errW = (g_isEnglish ? L"Error: " : L"Erreur : ") + toWide(lastErr.empty() ? "Conversion failed" : lastErr);
                     SetWindowTextW(hLblStatus, errW.c_str());
                 }
             } else if (id == ID_BTN_ABOUT) {
