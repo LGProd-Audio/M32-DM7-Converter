@@ -23,7 +23,7 @@ jobs:
 
       - name: Download and extract current zlib source
         run: |
-          $url = "https://zlib.net" + "current/zlib.tar.gz"
+          $url = "https://zlib.net" + "/current/zlib.tar.gz"
           curl.exe -L "$url" -o zlib.tar.gz
           mkdir zlib_src
           tar -xzf zlib.tar.gz -C zlib_src --strip-components=1
