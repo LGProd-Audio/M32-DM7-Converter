@@ -713,7 +713,7 @@ inline ConvertResult writeDM7FromScenesEx(const std::vector<ShowParseResult>& sc
         std::ofstream logFile(outputPath + "_Rapport.txt");
         if (logFile.is_open()) {
             const auto& s0 = scenes[0];
-            logFile << "=== RAPPORT DE CONVERSION MIDAS M32 -> YAMAHA DM7 (v10.0 Ultimate) ===\n";
+            logFile << "=== RAPPORT DE CONVERSION MIDAS M32 -> YAMAHA DM7 (v12.0.0 Stage Edition) ===\n";
             logFile << "Destination : " << outputPath << " | Scenes assemblees : " << scenes.size() << "\n";
             logFile << "Patch I/O : " << (forceDantePatch ? "Remappe Dante 1..32" : "Conserve depuis modele DM7") << "\n";
             logFile << "Paires Stereo Link : " << s0.linkCount << " | EQ actives : " << s0.eqActive << " | Comp actifs : " << s0.dynActive << " | Sends actifs : " << s0.sendActive << "\n\n";
@@ -745,6 +745,98 @@ inline ConvertResult writeDM7FromScenesEx(const std::vector<ShowParseResult>& sc
             }
             logFile.close();
         }
+
+        // Generation de la Fiche de Patch Stage imprimable (_PatchList.html) et tableur (_PatchList.csv)
+        auto colorToCssHex = [](const std::string& c) -> std::string {
+            if (c == "Red")    return "#e74c3c";
+            if (c == "Green")  return "#2ecc71";
+            if (c == "Yellow") return "#f1c40f";
+            if (c == "Blue")   return "#3498db";
+            if (c == "Purple") return "#9b59b6";
+            if (c == "Cyan")   return "#1abc9c";
+            if (c == "White")  return "#ecf0f1";
+            return "#3498db";
+        };
+
+        std::ofstream csvFile(outputPath + "_PatchList.csv");
+        if (csvFile.is_open()) {
+            csvFile << "\xEF\xBB\xBF"; // BOM UTF-8 pour Excel / Numbers
+            csvFile << "Voie;Nom Instrument;Couleur;Couplage;+48V;Phase;Gain (dB);HPF;Port Entree DM7\n";
+            for (int i = 1; i <= 32; ++i) {
+                const auto& st = s0.strips.at("CH_" + std::to_string(i));
+                std::string portStr = forceDantePatch ? ("Dante In " + std::to_string(i)) : ("Template In " + std::to_string(i));
+                csvFile << "CH " << i << ";" << st.name << ";" << st.color << ";"
+                        << (st.stereoLinked ? "STEREO" : "MONO") << ";"
+                        << (st.phantom48V ? "OUI" : "NON") << ";"
+                        << (st.phaseInvert ? "INV" : "NORM") << ";"
+                        << st.gain << ";"
+                        << (st.hpfOn ? (std::to_string((int)st.hpfFreq) + " Hz") : "OFF") << ";"
+                        << portStr << "\n";
+            }
+            csvFile << "\nMix Bus;Nom Retour / Bus;Couleur;Couplage;Fader (dB)\n";
+            for (int b = 1; b <= 16; ++b) {
+                const auto& bus = s0.strips.at("BUS_" + std::to_string(b));
+                csvFile << "MIX " << b << ";" << bus.name << ";" << bus.color << ";"
+                        << (bus.stereoLinked ? "STEREO" : "MONO") << ";" << bus.faderDb << "\n";
+            }
+            csvFile.close();
+        }
+
+        std::ofstream htmlFile(outputPath + "_PatchList.html");
+        if (htmlFile.is_open()) {
+            htmlFile << "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"UTF-8\">"
+                     << "<title>Fiche de Patch Stage — " << s0.sceneName << "</title>"
+                     << "<style>"
+                     << "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:24px;color:#1e293b;background:#fff;}"
+                     << "h1{font-size:20px;margin-bottom:4px;} .sub{color:#64748b;font-size:13px;margin-bottom:18px;}"
+                     << "h2{font-size:15px;margin-top:24px;border-bottom:2px solid #cbd5e1;padding-bottom:4px;}"
+                     << "table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;}"
+                     << "th{background:#0f172a;color:#fff;text-align:left;padding:7px 8px;}"
+                     << "td{border-bottom:1px solid #e2e8f0;padding:6px 8px;}"
+                     << "tr:nth-child(even){background:#f8fafc;}"
+                     << ".badge{display:inline-block;padding:2px 8px;border-radius:4px;font-weight:600;font-size:11px;border:1px solid rgba(0,0,0,0.15);}"
+                     << ".p48{background:#fee2e2;color:#b91c1c;font-weight:bold;padding:2px 6px;border-radius:3px;}"
+                     << ".st{background:#e0e7ff;color:#3730a3;font-weight:bold;padding:2px 6px;border-radius:3px;}"
+                     << "@media print{body{margin:10px;} .no-print{display:none;}}"
+                     << "</style></head><body>"
+                     << "<div class=\"no-print\" style=\"float:right;\"><button onclick=\"window.print()\" style=\"padding:8px 14px;cursor:pointer;font-weight:bold;\">🖨️ Imprimer / Export PDF</button></div>"
+                     << "<h1>🎛️ Fiche de Patch Scène & Régie — " << s0.sceneName << "</h1>"
+                     << "<div class=\"sub\">Généré par <b>M32 DM7 Converter v12.0.0</b> (LGProd-Audio) | Scènes : " << scenes.size()
+                     << " | Routage : <b>" << (forceDantePatch ? "Dante 1..32" : "Patch Modèle DM7") << "</b></div>"
+                     << "<h2>1. Patch Entrées (Channels 1 – 32)</h2>"
+                     << "<table><thead><tr><th>Voie</th><th>Instrument / Source</th><th>Couleur</th><th>Lien</th><th>+48V</th><th>Gain</th><th>HPF</th><th>Port DM7</th></tr></thead><tbody>";
+
+            for (int i = 1; i <= 32; ++i) {
+                const auto& st = s0.strips.at("CH_" + std::to_string(i));
+                std::string hex = colorToCssHex(st.color);
+                std::string txtCol = (st.color == "Yellow" || st.color == "White" || st.color == "Cyan" || st.color == "Green") ? "#0f172a" : "#ffffff";
+                htmlFile << "<tr><td><b>CH " << std::setw(2) << std::setfill('0') << i << "</b></td>"
+                         << "<td><b>" << st.name << "</b></td>"
+                         << "<td><span class=\"badge\" style=\"background:" << hex << ";color:" << txtCol << ";\">" << st.color << "</span></td>"
+                         << "<td>" << (st.stereoLinked ? "<span class=\"st\">STEREO</span>" : "Mono") << "</td>"
+                         << "<td>" << (st.phantom48V ? "<span class=\"p48\">+48V</span>" : "—") << "</td>"
+                         << "<td>" << (st.gain >= 0 ? "+" : "") << std::fixed << std::setprecision(1) << st.gain << " dB</td>"
+                         << "<td>" << (st.hpfOn ? (std::to_string((int)st.hpfFreq) + " Hz") : "OFF") << "</td>"
+                         << "<td>" << (forceDantePatch ? ("Dante " + std::to_string(i)) : ("Modèle " + std::to_string(i))) << "</td></tr>";
+            }
+
+            htmlFile << "</tbody></table><h2>2. Mix Bus & Retours Scène (Mix 1 – 16)</h2>"
+                     << "<table><thead><tr><th>Bus</th><th>Affectation / Retour</th><th>Couleur</th><th>Mode</th><th>Fader</th></tr></thead><tbody>";
+
+            for (int b = 1; b <= 16; ++b) {
+                const auto& bus = s0.strips.at("BUS_" + std::to_string(b));
+                std::string hex = colorToCssHex(bus.color);
+                std::string txtCol = (bus.color == "Yellow" || bus.color == "White" || bus.color == "Cyan" || bus.color == "Green") ? "#0f172a" : "#ffffff";
+                htmlFile << "<tr><td><b>MIX " << std::setw(2) << std::setfill('0') << b << "</b></td>"
+                         << "<td><b>" << bus.name << "</b></td>"
+                         << "<td><span class=\"badge\" style=\"background:" << hex << ";color:" << txtCol << ";\">" << bus.color << "</span></td>"
+                         << "<td>" << (bus.stereoLinked ? "<span class=\"st\">STEREO</span>" : "Mono") << "</td>"
+                         << "<td>" << std::fixed << std::setprecision(1) << bus.faderDb << " dB</td></tr>";
+            }
+            htmlFile << "</tbody></table></body></html>";
+            htmlFile.close();
+        }
+
         return {true, ""};
     } catch (const std::exception& e) {
         return {false, e.what()};

@@ -1,4 +1,4 @@
-# M32 DM7 Converter — v11.0.0 Pro Edition
+# M32 DM7 Converter — v12.0.0 Stage Edition
 
 🇫🇷 **Français** | 🇬🇧 **English**
 

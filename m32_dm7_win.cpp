@@ -68,7 +68,7 @@ void extractEmbeddedTemplate() {
 
 void updateLanguageUI(HWND hwnd) {
     if (g_isEnglish) {
-        SetWindowTextW(hwnd, L"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v11.0.0 Pro — GNU GPLv3)");
+        SetWindowTextW(hwnd, L"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v12.0.0 Stage Edition — GNU GPLv3)");
         SetWindowTextW(hBtnLang, L"FR / [EN]");
         SetWindowTextW(hLblHdr1, L"1. Input File(s) or Folder (.scn / .shw / .dm7f) — Drag & Drop or Open:");
         SetWindowTextW(hLblHdr2, L"2. Yamaha DM7 Template File (embedded base.dm7f by default):");
@@ -77,11 +77,11 @@ void updateLanguageUI(HWND hwnd) {
         SetWindowTextW(hBtnOut, L"Save As...");
         SetWindowTextW(hChkDante, L"Remap Inputs 1..32 to Dante 1..32 (otherwise keep template patch)");
         SetWindowTextW(hChkMerge, L"Assemble multiple .scn files into a single multi-scene DM7 Show (Scenes 001..030)");
-        SetWindowTextW(hBtnConvert, L"Convert + Report");
+        SetWindowTextW(hBtnConvert, L"Convert + Patch HTML/CSV");
         SetWindowTextW(hBtnAbout, L"About");
         SetWindowTextW(hBtnQuit, L"Quit");
     } else {
-        SetWindowTextW(hwnd, L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v11.0.0 Pro — Licence GNU GPLv3)");
+        SetWindowTextW(hwnd, L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v12.0.0 Stage Edition — Licence GNU GPLv3)");
         SetWindowTextW(hBtnLang, L"[FR] / EN");
         SetWindowTextW(hLblHdr1, L"1. Fichier(s) ou dossier (.scn / .shw / .dm7f) — Glissez-déposez ici ou cliquez sur Ouvrir :");
         SetWindowTextW(hLblHdr2, L"2. Fichier modèle Yamaha DM7 (base.dm7f embarqué par défaut) :");
@@ -90,7 +90,7 @@ void updateLanguageUI(HWND hwnd) {
         SetWindowTextW(hBtnOut, L"Enregistrer sous...");
         SetWindowTextW(hChkDante, L"Remapper les entrées 1..32 vers Dante 1..32 (sinon conserver le patch du modèle)");
         SetWindowTextW(hChkMerge, L"Assembler plusieurs fichiers .scn en un seul Show DM7 multi-scènes (Scènes 001..030)");
-        SetWindowTextW(hBtnConvert, L"Convertir + Rapport");
+        SetWindowTextW(hBtnConvert, L"Convertir + Patch HTML/CSV");
         SetWindowTextW(hBtnAbout, L"À propos");
         SetWindowTextW(hBtnQuit, L"Quitter");
     }
@@ -223,7 +223,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             SendMessage(hEditPrev, WM_SETFONT, (WPARAM)hMono, TRUE);
             SetWindowTextW(hEditPrev, L"Aperçu des tranches (glissez un fichier .scn ou .dm7f pour inspecter les voies)...");
 
-            hBtnConvert = mkBtn(L"Convertir + Rapport", 20, 398, 210, 34, ID_BTN_CONVERT);
+            hBtnConvert = mkBtn(L"Convertir + Patch HTML/CSV", 20, 398, 210, 34, ID_BTN_CONVERT);
             EnableWindow(hBtnConvert, FALSE);
             hBtnAbout = mkBtn(L"À propos", 435, 398, 105, 34, ID_BTN_ABOUT);
             hBtnQuit = mkBtn(L"Quitter", 550, 398, 105, 34, IDCANCEL);
@@ -325,6 +325,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                     std::wstring st = std::to_wstring(okCount) + L" scène(s) convertie(s) avec succès !";
                     SetWindowTextW(hLblStatus, st.c_str());
                     ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + lastOut.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+                    fs::path htmlP = lastOut.wstring() + L"_PatchList.html";
+                    if (fs::exists(htmlP)) ShellExecuteW(nullptr, L"open", htmlP.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
                     fs::path repP = lastOut.wstring() + L"_Rapport.txt";
                     if (fs::exists(repP)) ShellExecuteW(nullptr, L"open", repP.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
                 } else {
@@ -334,11 +336,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             } else if (id == ID_BTN_ABOUT) {
                 std::string ghUrl = std::string("https://github.com") + "LGProd-Audio";
                 std::wstring msg = g_isEnglish
-                    ? L"M32 DM7 Converter — Version 11.0.0 Pro (Windows x64)\n\n"
+                    ? L"M32 DM7 Converter — Version 12.0.0 Stage Edition (Windows x64)\n\n"
                       L"Bidirectional Midas M32-Edit <-> Yamaha DM7 Editor Converter\n\n"
                       L"Developed by: LGProd-Audio\nDate: December 2026\nGitHub: https://github.com"
                       L"License: GNU General Public License v3 (GNU GPLv3)\n\nOpen LGProd-Audio GitHub page?"
-                    : L"M32 DM7 Converter — Version 11.0.0 Pro (Windows x64)\n\n"
+                    : L"M32 DM7 Converter — Version 12.0.0 Stage Edition (Windows x64)\n\n"
                       L"Convertisseur bidirectionnel Midas M32-Edit <-> Yamaha DM7 Editor\n\n"
                       L"Développé par : LGProd-Audio\nDate : Décembre 2026\nGitHub : https://github.com"
                       L"Licence : GNU General Public License v3 (GNU GPLv3)\n\nVoulez-vous ouvrir la page GitHub de LGProd-Audio ?";
@@ -377,7 +379,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     RegisterClassW(&wc);
 
     HWND hwnd = CreateWindowExW(0, L"M32DM7ConverterClass",
-        L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v11.0.0 Pro — Licence GNU GPLv3)",
+        L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v12.0.0 Stage Edition — Licence GNU GPLv3)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 690, 510, nullptr, nullptr, hInst, nullptr);
 

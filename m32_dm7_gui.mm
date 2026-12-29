@@ -52,7 +52,7 @@
 - (void)showAboutPanel:(id)sender {
     NSAlert *alert = [[NSAlert alloc] init];
     if (self.isEnglish) {
-        alert.messageText = @"M32 DM7 Converter — Version 11.0.0 Pro Edition";
+        alert.messageText = @"M32 DM7 Converter — Version 12.0.0 Stage Edition Edition";
         alert.informativeText = @"Bidirectional Midas M32-Edit <-> Yamaha DM7 Editor Converter\n\n"
                                 @"Developed by: LGProd-Audio\n"
                                 @"Date: December 2026\n"
@@ -61,7 +61,7 @@
         [alert addButtonWithTitle:@"Close"];
         [alert addButtonWithTitle:@"Open GitHub"];
     } else {
-        alert.messageText = @"M32 DM7 Converter — Version 11.0.0 Pro Edition";
+        alert.messageText = @"M32 DM7 Converter — Version 12.0.0 Stage Edition Edition";
         alert.informativeText = @"Convertisseur bidirectionnel Midas M32-Edit <-> Yamaha DM7 Editor\n\n"
                                 @"Développé par : LGProd-Audio\n"
                                 @"Date : Décembre 2026\n"
@@ -90,7 +90,7 @@
 - (void)toggleLanguage:(id)sender {
     self.isEnglish = (self.langSwitch.selectedSegment == 1);
     if (self.isEnglish) {
-        [self.window setTitle:@"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v11.0.0 Pro — GNU GPLv3)"];
+        [self.window setTitle:@"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v12.0.0 Stage Edition — GNU GPLv3)"];
         self.headerLabel.stringValue = @"1. Input File(s) or Folder (.scn / .shw / .dm7f) — Drag & Drop or Open:";
         self.tplLabel.stringValue = @"2. Yamaha DM7 Template File (embedded base.dm7f by default):";
         self.browseInputBtn.title = @"Open...";
@@ -98,11 +98,11 @@
         self.browseOutputBtn.title = @"Save As...";
         self.danteCheckBox.title = @"Remap Inputs 1..32 to Dante 1..32 (otherwise keep template patch)";
         self.mergeScenesCheckBox.title = @"Assemble multiple .scn files into a single multi-scene DM7 Show (Scenes 001..030)";
-        self.convertButton.title = @"Convert + Report";
+        self.convertButton.title = @"Convert + Patch HTML/CSV";
         self.aboutButton.title = @"About";
         self.quitButton.title = @"Quit";
     } else {
-        [self.window setTitle:@"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v11.0.0 Pro — Licence GNU GPLv3)"];
+        [self.window setTitle:@"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v12.0.0 Stage Edition — Licence GNU GPLv3)"];
         self.headerLabel.stringValue = @"1. Fichier(s) ou dossier (.scn / .shw / .dm7f) — Glissez-déposez ici ou cliquez sur Ouvrir :";
         self.tplLabel.stringValue = @"2. Fichier modèle Yamaha DM7 (base.dm7f embarqué par défaut) :";
         self.browseInputBtn.title = @"Ouvrir...";
@@ -110,7 +110,7 @@
         self.browseOutputBtn.title = @"Enregistrer sous...";
         self.danteCheckBox.title = @"Remapper les entrées 1..32 vers Dante 1..32 (sinon conserver le patch du modèle)";
         self.mergeScenesCheckBox.title = @"Assembler plusieurs fichiers .scn en un seul Show DM7 multi-scènes (Scènes 001..030)";
-        self.convertButton.title = @"Convertir + Rapport";
+        self.convertButton.title = @"Convertir + Patch HTML/CSV";
         self.aboutButton.title = @"À propos";
         self.quitButton.title = @"Quitter";
     }
@@ -194,7 +194,7 @@
     scrollView.documentView = self.previewTextView;
     [dv addSubview:scrollView];
 
-    self.convertButton = [NSButton buttonWithTitle:@"Convertir + Rapport" target:self action:@selector(runConversion:)];
+    self.convertButton = [NSButton buttonWithTitle:@"Convertir + Patch HTML/CSV" target:self action:@selector(runConversion:)];
     self.convertButton.frame = NSMakeRect(20, 44, 220, 36);
     self.convertButton.bezelStyle = NSBezelStyleRounded;
     self.convertButton.keyEquivalent = @"\r";
