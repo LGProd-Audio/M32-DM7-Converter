@@ -89,6 +89,12 @@
 
 - (void)toggleLanguage:(id)sender {
     self.isEnglish = (self.langSwitch.selectedSegment == 1);
+    if (self.batchURLs.count > 0) {
+        [self handleDroppedURLs:self.batchURLs];
+    } else {
+        self.directionLabel.stringValue = self.isEnglish ? @"Mode: Waiting for source file or folder" : @"Mode : En attente d'un fichier ou dossier source";
+        self.previewTextView.string = self.isEnglish ? @"Channel preview (drag & drop a .scn, .shw, or .dm7f file to inspect)..." : @"Aperçu des tranches (glissez un fichier .scn, .shw ou .dm7f pour inspecter les voies)...";
+    }
     if (self.isEnglish) {
         [self.window setTitle:@"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v12.0.0 Stage Edition — GNU GPLv3)"];
         self.headerLabel.stringValue = @"1. Input File(s) or Folder (.scn / .shw / .dm7f) — Drag & Drop or Open:";
@@ -172,7 +178,7 @@
     self.mergeScenesCheckBox.frame = NSMakeRect(20, 308, 640, 20);
     [dv addSubview:self.mergeScenesCheckBox];
 
-    self.directionLabel = [NSTextField labelWithString:self.isEnglish ? @"Mode: Waiting for source file or folder" : @"Mode : En attente d'un fichier ou dossier source"];
+    self.directionLabel = [NSTextField labelWithString:(self.isEnglish ? @"Mode: Waiting for source file or folder" : @"Mode : En attente d'un fichier ou dossier source")];
     self.directionLabel.frame = NSMakeRect(20, 278, 640, 20);
     self.directionLabel.textColor = [NSColor secondaryLabelColor];
     [dv addSubview:self.directionLabel];
@@ -190,7 +196,7 @@
     self.previewTextView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 620, 136)];
     self.previewTextView.editable = NO;
     self.previewTextView.font = [NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular];
-    self.previewTextView.string = self.isEnglish ? @"Channel preview (drag & drop a .scn, .shw, or .dm7f file to inspect)..." : @"Aperçu des tranches (glissez un fichier .scn, .shw ou .dm7f pour inspecter les voies)...";
+    self.previewTextView.string = (self.isEnglish ? @"Channel preview (drag & drop a .scn, .shw, or .dm7f file to inspect)..." : @"Aperçu des tranches (glissez un fichier .scn, .shw ou .dm7f pour inspecter les voies)...");
     scrollView.documentView = self.previewTextView;
     [dv addSubview:scrollView];
 
@@ -227,7 +233,7 @@
     if ([ext isEqualToString:@"shw"]) {
         auto shwScenes = parseM32ShowFile([url.path UTF8String]);
         std::ostringstream oss;
-        oss << "Show Midas/Behringer (.shw) : " << shwScenes.size() << " scène(s) détectée(s) prêtes à injecter dans DM7 !\n";
+        oss << "Show Midas/Behringer (.shw) : " << shwScenes.size() << (self.isEnglish ? " scene(s) detected, ready to inject into DM7!\n" : " scène(s) détectée(s) prêtes à injecter dans DM7 !\n");
         oss << "----------------------------------------------------------------------------------\n";
         for (size_t s = 0; s < shwScenes.size(); ++s) {
             oss << "Scene " << std::setw(3) << (s + 1) << " : \"" << shwScenes[s].sceneName << "\" | Stereo Links: "
@@ -237,8 +243,8 @@
     } else if ([ext isEqualToString:@"scn"] || [ext isEqualToString:@"shw"]) {
         ShowParseResult parsed = parseM32SceneFile([url.path UTF8String]);
         std::ostringstream oss;
-        oss << "Scène : \"" << parsed.sceneName << "\" | Stereo Links: " << parsed.linkCount
-            << " | EQ actives: " << parsed.eqActive << " | Comp: " << parsed.dynActive << " | Sends: " << parsed.sendActive << "\n";
+        oss << (self.isEnglish ? "Scene: \"" : "Scène : \"") << parsed.sceneName << "\" | Stereo Links: " << parsed.linkCount
+            << (self.isEnglish ? " | Active EQs: " : " | EQ actives: ") << parsed.eqActive << " | Comp: " << parsed.dynActive << " | Sends: " << parsed.sendActive << "\n";
         oss << "----------------------------------------------------------------------------------\n";
         for (int i = 1; i <= 32; ++i) {
             const auto& st = parsed.strips["CH_" + std::to_string(i)];
@@ -251,7 +257,7 @@
         }
         self.previewTextView.string = [NSString stringWithUTF8String:oss.str().c_str()];
     } else {
-        self.previewTextView.string = @"Fichier Yamaha DM7 (.dm7f) prêt pour extraction complète vers Midas M32 (.scn).";
+        self.previewTextView.string = (self.isEnglish ? @"Yamaha DM7 (.dm7f) file ready for full extraction to Midas M32 (.scn)." : @"Fichier Yamaha DM7 (.dm7f) prêt pour extraction complète vers Midas M32 (.scn).");
     }
 }
 
@@ -288,16 +294,16 @@
         NSString *ext = url.pathExtension.lowercaseString;
         NSString *basePath = [url.path stringByDeletingPathExtension];
         if ([ext isEqualToString:@"scn"] || [ext isEqualToString:@"shw"]) {
-            self.directionLabel.stringValue = self.isEnglish ? @"Direction: Midas M32 (.scn/.shw) -> Yamaha DM7 (.dm7f + Patch List)" : @"Sens : Midas M32 (.scn/.shw) -> Yamaha DM7 (.dm7f complet + Fiche Patch)";
+            self.directionLabel.stringValue = (self.isEnglish ? @"Direction: Midas M32 (.scn/.shw) -> Yamaha DM7 (.dm7f + Patch List)" : @"Sens : Midas M32 (.scn/.shw) -> Yamaha DM7 (.dm7f complet + Fiche Patch)");
             self.outputPathField.stringValue = [basePath stringByAppendingString:@"_DM7.dm7f"];
         } else {
-            self.directionLabel.stringValue = self.isEnglish ? @"Direction: Yamaha DM7 (.dm7f) -> Midas M32 (.scn)" : @"Sens : Yamaha DM7 (.dm7f) -> Midas M32 (.scn complet)";
+            self.directionLabel.stringValue = (self.isEnglish ? @"Direction: Yamaha DM7 (.dm7f) -> Midas M32 (.scn)" : @"Sens : Yamaha DM7 (.dm7f) -> Midas M32 (.scn complet)");
             self.outputPathField.stringValue = [basePath stringByAppendingString:@"_M32.scn"];
         }
         self.outputPathField.enabled = YES;
     } else {
-        self.inputPathField.stringValue = [NSString stringWithFormat:self.isEnglish ? @"%lu files selected (Batch / Multi-Scene Show)" : @"%lu fichiers sélectionnés (Batch / Multi-Scènes)", (unsigned long)validFiles.count];
-        self.directionLabel.stringValue = [NSString stringWithFormat:self.isEnglish ? @"Batch Mode: %lu files ready" : @"Mode Lot : %lu fichiers prêts", (unsigned long)validFiles.count];
+        self.inputPathField.stringValue = [NSString stringWithFormat:(self.isEnglish ? @"%lu files selected (Batch / Multi-Scene Show)" : @"%lu fichiers sélectionnés (Batch / Multi-Scènes)"), (unsigned long)validFiles.count];
+        self.directionLabel.stringValue = [NSString stringWithFormat:(self.isEnglish ? @"Batch Mode: %lu files ready" : @"Mode Lot : %lu fichiers prêts"), (unsigned long)validFiles.count];
         NSURL *firstDir = [validFiles.firstObject URLByDeletingLastPathComponent];
         self.outputPathField.stringValue = [[firstDir URLByAppendingPathComponent:@"Show_Complet_DM7.dm7f"] path];
         self.outputPathField.enabled = YES;
@@ -361,7 +367,7 @@
     }
 
     if (okCount > 0 && lastOutURL) {
-        self.statusLabel.stringValue = [NSString stringWithFormat:self.isEnglish ? @"%d scene(s) converted successfully!" : @"%d scène(s) convertie(s) avec succès !", okCount];
+        self.statusLabel.stringValue = [NSString stringWithFormat:(self.isEnglish ? @"%d scene(s) converted successfully!" : @"%d scène(s) convertie(s) avec succès !"), okCount];
         self.statusLabel.textColor = [NSColor systemGreenColor];
         [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[lastOutURL]];
         NSString *repPath = [lastOutURL.path stringByAppendingString:@"_Rapport.txt"];
@@ -369,7 +375,7 @@
             [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:repPath]];
         }
     } else {
-        self.statusLabel.stringValue = self.isEnglish ? @"Conversion error." : @"Erreur lors de la conversion.";
+        self.statusLabel.stringValue = (self.isEnglish ? @"Conversion error." : @"Erreur lors de la conversion.");
         self.statusLabel.textColor = [NSColor systemRedColor];
     }
 }
