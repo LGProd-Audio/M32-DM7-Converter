@@ -218,7 +218,186 @@ inline void writeEQBands(std::vector<uint8_t>& dec, size_t baseOff, size_t onOff
         writeU16LE(dec, bOff + 6, qVal);
         dec[bOff + 8] = mapEQTypeToDM7Flag(st.eq[b].type);
     }
+
 }
+
+inline void patchMBDFMemoryBlock(std::vector<uint8_t>& dec, std::map<std::string, StripData>& strips, size_t shift, bool forceDantePatch) {
+    for (int i = 1; i <= 32; ++i) {
+        const auto& st = strips["CH_" + std::to_string(i)];
+        size_t off = (23070 + shift) + (i - 1) * 1785;
+        if (off >= 8 && off + 1785 <= dec.size()) {
+            writeFixedString(dec, off - 8, 8, st.stereoLinked ? "STEREO" : "MONO");
+        }
+        writeFixedString(dec, off, 64, st.name);
+        writeFixedString(dec, off + 64, 8, st.color);
+        if (off + 1785 <= dec.size()) {
+            if (forceDantePatch) {
+                dec[off + 84] = 0x00;
+                dec[off + 85] = static_cast<uint8_t>(i - 1);
+                dec[off + 86] = 0xa0;
+                dec[off + 87] = 0x01;
+            }
+            uint8_t flags = dec[off + 101] & ~0x03;
+            if (st.phaseInvert) flags |= 0x01;
+            if (st.phantom48V)  flags |= 0x02;
+            dec[off + 101] = flags;
+            writeI16LE(dec, off + 102, static_cast<int16_t>(std::round(std::clamp(st.gain, -6.0, 66.0) * 10.0)));
+            dec[off + 124] = st.hpfOn ? 0x01 : 0x00;
+            writeU32LE(dec, off + 125, static_cast<uint32_t>(std::round(std::clamp(st.hpfFreq, 20.0, 600.0) * 10.0)));
+            writeEQBands(dec, off, 174, 190, 4, st);
+
+            dec[off + 469] = st.gate.on ? 0x01 : 0x00;
+            writeI32LE(dec, off + 487, static_cast<int32_t>(std::round(std::clamp(st.gate.threshold, -80.0, 0.0) * 100.0)));
+            writeI32LE(dec, off + 495, static_cast<int32_t>(std::round(-std::clamp(st.gate.range, 0.0, 80.0) * 100.0)));
+            writeU32LE(dec, off + 499, static_cast<uint32_t>(std::round(std::clamp(st.gate.attack, 0.0, 120.0) * 100.0)));
+            writeU32LE(dec, off + 503, static_cast<uint32_t>(std::round(std::clamp(st.gate.release, 5.0, 4000.0) * 100.0)));
+
+            dec[off + 891] = st.comp.on ? 0x01 : 0x00;
+            writeI32LE(dec, off + 909, static_cast<int32_t>(std::round(std::clamp(st.comp.threshold, -60.0, 0.0) * 100.0)));
+            uint32_t ratIdx = 13;
+            if (st.comp.ratio <= 1.2) ratIdx = 1; else if (st.comp.ratio <= 1.5) ratIdx = 4;
+            else if (st.comp.ratio <= 2.0) ratIdx = 7; else if (st.comp.ratio <= 3.0) ratIdx = 10;
+            else if (st.comp.ratio <= 4.0) ratIdx = 12; else if (st.comp.ratio <= 6.0) ratIdx = 14;
+            else if (st.comp.ratio <= 10.0) ratIdx = 16; else ratIdx = 18;
+            writeU32LE(dec, off + 913, ratIdx);
+            writeU32LE(dec, off + 917, static_cast<uint32_t>(std::round(std::clamp(st.comp.release, 5.0, 4000.0) * 100.0)));
+            writeU32LE(dec, off + 921, static_cast<uint32_t>(std::round(std::clamp(st.comp.attack, 0.0, 120.0))));
+            writeI32LE(dec, off + 925, static_cast<int32_t>(std::round(std::clamp(st.comp.makeup, 0.0, 24.0) * 10.0)));
+
+            for (int s = 0; s < 16; ++s) {
+                size_t sOff = off + 1316 + s * 7;
+                dec[sOff] = st.sends[s].postFader ? 0x01 : 0x00;
+                int16_t sLvl = (st.sends[s].levelDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.sends[s].levelDb, -138.0, 10.0) * 100.0));
+                writeI16LE(dec, sOff + 3, sLvl);
+                if (st.sends[s].on) dec[sOff + 6] |= 0x01; else dec[sOff + 6] &= ~0x01;
+            }
+
+            dec[off + 1746] = static_cast<uint8_t>(static_cast<int8_t>(std::round(std::clamp(st.pan, -100.0, 100.0) * 0.63)));
+            dec[off + 1752] = static_cast<uint8_t>(st.dcaMask & 0xFF);
+            dec[off + 1755] = static_cast<uint8_t>(st.muteGrpMask & 0x3F);
+            if (st.mute) dec[off + 1766] &= ~0x01; else dec[off + 1766] |= 0x01;
+            int16_t fdrVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
+            writeI16LE(dec, off + 1768, fdrVal);
+        }
+    }
+
+    for (int i = 1; i <= 8; ++i) {
+        const auto& st = strips["AUX_" + std::to_string(i)];
+        size_t off = (23070 + shift) + (32 + i - 1) * 1785;
+        writeFixedString(dec, off, 64, st.name);
+        writeFixedString(dec, off + 64, 8, st.color);
+        if (off + 1785 <= dec.size()) {
+            writeEQBands(dec, off, 174, 190, 4, st);
+            for (int s = 0; s < 16; ++s) {
+                size_t sOff = off + 1316 + s * 7;
+                dec[sOff] = st.sends[s].postFader ? 0x01 : 0x00;
+                int16_t sLvl = (st.sends[s].levelDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.sends[s].levelDb, -138.0, 10.0) * 100.0));
+                writeI16LE(dec, sOff + 3, sLvl);
+                if (st.sends[s].on) dec[sOff + 6] |= 0x01; else dec[sOff + 6] &= ~0x01;
+            }
+            if (st.mute) dec[off + 1766] &= ~0x01; else dec[off + 1766] |= 0x01;
+            int16_t fdrVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
+            writeI16LE(dec, off + 1768, fdrVal);
+        }
+    }
+
+    for (int i = 1; i <= 16; ++i) {
+        const auto& st = strips["BUS_" + std::to_string(i)];
+        size_t off = (237271 + shift) + (i - 1) * 647;
+        writeFixedString(dec, off, 64, st.name);
+        writeFixedString(dec, off + 64, 8, st.color);
+        writeEQBands(dec, off, 127, 143, 4, st);
+        if (off + 647 <= dec.size()) {
+            for (int m = 0; m < 6; ++m) {
+                size_t mOff = off + 506 + m * 7;
+                dec[mOff] = st.sends[m].postFader ? 0x01 : 0x00;
+                int16_t mLvl = (st.sends[m].levelDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.sends[m].levelDb, -138.0, 10.0) * 100.0));
+                writeI16LE(dec, mOff + 3, mLvl);
+                if (st.sends[m].on) dec[mOff + 6] |= 0x01; else dec[mOff + 6] &= ~0x01;
+            }
+            if (st.mute) dec[off + 610] &= ~0x01; else dec[off + 610] |= 0x01;
+            int16_t fdrVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
+            writeI16LE(dec, off + 611, fdrVal);
+        }
+    }
+
+    for (int i = 1; i <= 6; ++i) {
+        const auto& st = strips["MTX_" + std::to_string(i)];
+        size_t off = (268319 + shift) + (i - 1) * 518;
+        writeFixedString(dec, off, 64, st.name);
+        writeFixedString(dec, off + 64, 8, st.color);
+        writeEQBands(dec, off, 127, 143, 4, st);
+    }
+
+    auto writeMainBlock = [&](size_t mOff, const StripData& st) {
+        writeFixedString(dec, mOff, 64, st.name);
+        writeFixedString(dec, mOff + 64, 8, st.color);
+        writeEQBands(dec, mOff, 127, 143, 6, st);
+        if (mOff + 743 <= dec.size()) {
+            if (st.mute) dec[mOff + 706] &= ~0x01; else dec[mOff + 706] |= 0x01;
+            int16_t fVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
+            writeI16LE(dec, mOff + 707, fVal);
+        }
+    };
+    writeMainBlock(274533 + shift, strips["MAIN_1"]);
+    writeMainBlock(274533 + shift + 743, strips["MAIN_1"]);
+    writeMainBlock(274533 + shift + 2 * 743, strips["MAIN_2"]);
+
+    for (int i = 1; i <= 8; ++i) {
+        const auto& st = strips["DCA_" + std::to_string(i)];
+        size_t off = (277505 + shift) + (i - 1) * 88;
+        writeFixedString(dec, off, 64, st.name);
+        writeFixedString(dec, off + 64, 8, st.color);
+        if (off + 88 <= dec.size()) {
+            if (st.mute) dec[off + 80] &= ~0x01; else dec[off + 80] |= 0x01;
+            int16_t fVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
+            writeI16LE(dec, off + 81, fVal);
+        }
+    }
+}
+
+inline ShowParseResult parseM32SceneFile(const std::string& inputPath) {
+    ShowParseResult res;
+    auto initStrip = [&](const std::string& type, int idx, const std::string& defName) {
+        StripData st; st.type = type; st.index = idx; st.name = defName;
+        res.strips[type + "_" + std::to_string(idx)] = st;
+    };
+    for (int i = 1; i <= 32; ++i) initStrip("CH", i, "CH " + std::to_string(i));
+    for (int i = 1; i <= 8; ++i)  initStrip("AUX", i, "Aux " + std::to_string(i));
+    for (int i = 1; i <= 16; ++i) initStrip("BUS", i, "Bus " + std::to_string(i));
+    for (int i = 1; i <= 6; ++i)  initStrip("MTX", i, "Mtx " + std::to_string(i));
+    for (int i = 1; i <= 8; ++i)  initStrip("DCA", i, "DCA " + std::to_string(i));
+    initStrip("MAIN", 1, "Main LR");
+    initStrip("MAIN", 2, "Mono/C");
+
+    std::ifstream inFile(inputPath);
+    if (!inFile.is_open()) return res;
+
+    std::string line;
+    while (std::getline(inFile, line)) {
+        line = trim(line);
+        if (line.empty()) continue;
+        if (line[0] == '#') {
+            std::string sn = extractM32Name(line);
+            if (!sn.empty()) res.sceneName = sn;
+            continue;
+        }
+        if (line[0] != '/') continue;
+
+        if (line.rfind("/config/chlink ", 0) == 0) {
+            auto tok = split(line, ' ');
+            for (size_t k = 1; k < tok.size() && k <= 16; ++k) {
+                if (tok[k] == "ON") {
+                    int chA = static_cast<int>(k * 2 - 1);
+                    res.strips["CH_" + std::to_string(chA)].stereoLinked = true;
+                    res.strips["CH_" + std::to_string(chA + 1)].stereoLinked = true;
+                    res.linkCount++;
+                }
+            }
+            continue;
+        }
+        if (line.rfind("/config/buslink ", 0) == 0) {
+            auto tok = split(line, ' ');
             for (size_t k = 1; k < tok.size() && k <= 8; ++k) {
                 if (tok[k] == "ON") {
                     int bA = static_cast<int>(k * 2 - 1);
@@ -354,6 +533,148 @@ inline void writeEQBands(std::vector<uint8_t>& dec, size_t baseOff, size_t onOff
     }
     return res;
 }
+
+inline bool writeDM7FromScenes(const std::vector<ShowParseResult>& scenes, const std::string& outputPath, const std::string& templateDm7Path, bool forceDantePatch) {
+    if (scenes.empty()) return false;
+    std::ifstream tplFile(templateDm7Path, std::ios::binary);
+    if (!tplFile.is_open()) return false;
+    std::vector<uint8_t> fileData((std::istreambuf_iterator<char>(tplFile)), std::istreambuf_iterator<char>());
+    tplFile.close();
+
+    struct ZlibChunk { size_t offset; size_t origCompSize; std::vector<uint8_t> newCompData; };
+    std::vector<ZlibChunk> chunks;
+    int sceneSlotIdx = 0;
+
+    for (size_t pos = 0; pos + 2 < fileData.size(); ++pos) {
+        if (fileData[pos] == 0x78 && (fileData[pos+1] == 0x9c || fileData[pos+1] == 0xda || fileData[pos+1] == 0x01)) {
+            std::vector<uint8_t> dec;
+            size_t compRead = 0;
+            if (decompressZlibAt(fileData, pos, dec, compRead)) {
+                if (dec.size() == 402756 || dec.size() == 401516) {
+                    size_t shift = (dec.size() == 401516) ? 23552 : 0;
+                    ShowParseResult targetScene = scenes[0];
+                    if (dec.size() == 401516 && scenes.size() > 1) {
+                        targetScene = scenes[std::min(static_cast<size_t>(sceneSlotIdx), scenes.size() - 1)];
+                        sceneSlotIdx++;
+                    }
+                    patchMBDFMemoryBlock(dec, targetScene.strips, shift, forceDantePatch);
+                    std::vector<uint8_t> reComp;
+                    if (compressZlib(dec, reComp)) chunks.push_back({pos, compRead, reComp});
+                }
+                pos += compRead - 1;
+            }
+        }
+    }
+    if (chunks.empty()) return false;
+
+    std::vector<uint8_t> outBuf;
+    size_t cursor = 0;
+    for (const auto& chk : chunks) {
+        outBuf.insert(outBuf.end(), fileData.begin() + cursor, fileData.begin() + chk.offset);
+        uint32_t newSz = static_cast<uint32_t>(chk.newCompData.size());
+        uint32_t oldSz = static_cast<uint32_t>(chk.origCompSize);
+        for (size_t back = 4; back <= 84 && back <= outBuf.size(); ++back) {
+            size_t p = outBuf.size() - back;
+            uint32_t valBE = (outBuf[p] << 24) | (outBuf[p+1] << 16) | (outBuf[p+2] << 8) | outBuf[p+3];
+            if (valBE == oldSz) {
+                outBuf[p] = (newSz >> 24) & 0xFF; outBuf[p+1] = (newSz >> 16) & 0xFF;
+                outBuf[p+2] = (newSz >> 8) & 0xFF; outBuf[p+3] = newSz & 0xFF;
+                break;
+            }
+        }
+        outBuf.insert(outBuf.end(), chk.newCompData.begin(), chk.newCompData.end());
+        size_t pad = (4 - (chk.newCompData.size() % 4)) % 4;
+        for (size_t z = 0; z < pad; ++z) outBuf.push_back(0x00);
+        size_t origPad = (4 - (chk.origCompSize % 4)) % 4;
+        cursor = chk.offset + chk.origCompSize + origPad;
+    }
+    outBuf.insert(outBuf.end(), fileData.begin() + cursor, fileData.end());
+
+    if (std::ifstream(outputPath).good()) std::rename(outputPath.c_str(), (outputPath + ".bak").c_str());
+    std::ofstream outFile(outputPath, std::ios::binary);
+    if (!outFile.is_open()) return false;
+    outFile.write(reinterpret_cast<const char*>(outBuf.data()), outBuf.size());
+    outFile.close();
+
+    std::ofstream logFile(outputPath + "_Rapport.txt");
+    if (logFile.is_open()) {
+        const auto& s0 = scenes[0];
+        logFile << "=== RAPPORT DE CONVERSION MIDAS M32 -> YAMAHA DM7 (v10.0 Ultimate) ===\n";
+        logFile << "Destination : " << outputPath << " | Scenes assemblees : " << scenes.size() << "\n";
+        logFile << "Patch I/O : " << (forceDantePatch ? "Remappe Dante 1..32" : "Conserve depuis modele DM7") << "\n";
+        logFile << "Paires Stereo Link : " << s0.linkCount << " | EQ actives : " << s0.eqActive << " | Comp actifs : " << s0.dynActive << " | Sends actifs : " << s0.sendActive << "\n\n";
+        logFile << "--- RACKS D'EFFETS DETECTES (M32 FX 1..4) ---\n";
+        for (int f = 0; f < 4; ++f) {
+            logFile << "FX " << (f+1) << " : " << s0.fx[f].type << " (Par1: " << s0.fx[f].param1 << ", Par2: " << s0.fx[f].param2 << ")\n";
+        }
+        logFile << "\n--- DETAIL DES 32 TRANCHES (SCENE 1) ---\n";
+        for (int i = 1; i <= 32; ++i) {
+            const auto& st = s0.strips.at("CH_" + std::to_string(i));
+            logFile << "CH " << std::setw(2) << i << " : \"" << st.name << "\" (" << st.color << (st.stereoLinked ? ", STEREO" : "")
+                    << ") | Gain: " << st.gain << " dB | 48V: " << (st.phantom48V?"ON":"OFF")
+                    << " | HPF: " << (st.hpfOn?"ON":"OFF") << " (" << st.hpfFreq << "Hz) | EQ: " << (st.eqOn?"ON":"OFF")
+                    << " | Comp: " << (st.comp.on?"ON":"OFF") << " | Fader: " << st.faderDb << " dB\n";
+        }
+        logFile.close();
+    }
+    return true;
+}
+
+inline bool convertM32ToDM7(const std::string& inputPath, const std::string& outputPath, const std::string& templateDm7Path, bool forceDantePatch = false) {
+    return writeDM7FromScenes({ parseM32SceneFile(inputPath) }, outputPath, templateDm7Path, forceDantePatch);
+}
+
+inline bool convertDM7ToM32(const std::string& inputPath, const std::string& outputPath) {
+    std::ifstream inFile(inputPath, std::ios::binary);
+    if (!inFile.is_open()) return false;
+    std::vector<uint8_t> fileData((std::istreambuf_iterator<char>(inFile)), std::istreambuf_iterator<char>());
+    inFile.close();
+
+    std::vector<uint8_t> dec;
+    bool foundCurrent = false;
+    for (size_t pos = 0; pos + 2 < fileData.size(); ++pos) {
+        if (fileData[pos] == 0x78 && (fileData[pos+1] == 0x9c || fileData[pos+1] == 0xda || fileData[pos+1] == 0x01)) {
+            size_t compRead = 0;
+            if (decompressZlibAt(fileData, pos, dec, compRead) && dec.size() == 402756) { foundCurrent = true; break; }
+        }
+    }
+    if (!foundCurrent) return false;
+
+    std::ofstream outFile(outputPath);
+    if (!outFile.is_open()) return false;
+    outFile << "#2.7# \"Converted_From_DM7\" 0 0 0 0 1\n";
+
+    auto exportEQ = [&](const std::string& baseOsc, size_t off, size_t onOff, size_t b1Off, int numBands) {
+        outFile << baseOsc << "/eq " << (dec[off + onOff] ? "ON" : "OFF") << "\n";
+        for (int b = 0; b < numBands; ++b) {
+            size_t bOff = off + b1Off + b * 9;
+            double freq = std::clamp(readU32LE(dec, bOff) / 10.0, 20.0, 20000.0);
+            double gain = std::clamp(readI16LE(dec, bOff + 4) / 100.0, -15.0, 15.0);
+            double q = std::clamp(readU16LE(dec, bOff + 6) / 1000.0, 0.3, 10.0);
+            std::string eqT = mapDM7FlagToEQType(dec[bOff + 8], b, numBands);
+            outFile << baseOsc << "/eq/" << (b + 1) << " " << eqT << " "
+                    << std::fixed << std::setprecision(1) << freq << " "
+                    << (gain >= 0 ? "+" : "") << std::fixed << std::setprecision(2) << gain << " "
+                    << std::fixed << std::setprecision(1) << q << "\n";
+        }
+    };
+
+    for (int i = 1; i <= 32; ++i) {
+        size_t off = 23070 + (i - 1) * 1785;
+        std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
+        std::string base = "/ch/" + s.str();
+        outFile << base << "/config \"" << readFixedString(dec, off, 64).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + 64, 8)) << " 1\n";
+        double gain = std::clamp(readI16LE(dec, off + 102) / 10.0, -12.0, 60.0);
+        outFile << base << "/preamp " << (gain >= 0 ? "+" : "") << std::fixed << std::setprecision(1) << gain << " "
+                << ((dec[off + 101] & 0x02) ? "ON" : "OFF") << " " << ((dec[off + 101] & 0x01) ? "ON" : "OFF") << "\n";
+        double hpfFreq = std::clamp(readU32LE(dec, off + 125) / 10.0, 20.0, 400.0);
+        outFile << base << "/preamp/hpf " << (dec[off + 124] ? "ON" : "OFF") << " " << std::fixed << std::setprecision(1) << hpfFreq << "\n";
+        exportEQ(base, off, 174, 190, 4);
+
+        double gThr = std::clamp(readI32LE(dec, off + 487) / 100.0, -80.0, 0.0);
+        double gRng = std::clamp(-readI32LE(dec, off + 495) / 100.0, 3.0, 60.0);
+        outFile << base << "/gate " << (dec[off + 469] ? "ON" : "OFF") << " GATE " << gThr << " " << gRng << " 1.0 10.0 100.0 0\n";
+
         double cThr = std::clamp(readI32LE(dec, off + 909) / 100.0, -60.0, 0.0);
         double cMg  = std::clamp(readI32LE(dec, off + 925) / 10.0, 0.0, 24.0);
         outFile << base << "/dyn " << (dec[off + 891] ? "ON" : "OFF") << " COMP PEAK LOG " << cThr << " 3.0 1 " << cMg << " 10.0 10.0 100.0 POST 0 100 OFF\n";
