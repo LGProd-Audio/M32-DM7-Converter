@@ -10,6 +10,11 @@
 
 Compilé nativement en **C++17** pour **macOS (Universal Binary Apple Silicon `arm64` + Intel `x86_64`)** et **Windows 64-bit**, il fonctionne en glisser-déposer graphique ou en ligne de commande (CLI).
 
+### ✨ Nouveautés de la version v12.0.0 Stage Edition
+- **Fiche de Patch Scène imprimable (`_PatchList.html`) :** Génère automatiquement un document HTML coloré prêt pour la régie ou l'export PDF (pastilles de couleur console, noms d'instruments, couplage stéréo, +48V, gain préampli, HPF, ports Dante et Mix Bus 1..16).
+- **Export Tableur (`_PatchList.csv`) :** Génère un fichier CSV compatible Microsoft Excel, Apple Numbers et Google Sheets.
+- **Ouverture automatique :** Ouvre la fiche de patch dès la fin de la conversion sur macOS et Windows.
+
 ### 📊 Tableau de compatibilité & paramètres transférés
 
 | Catégorie | Midas M32 / Behringer X32 (`.scn` / `.shw`) | Yamaha DM7 / DM7 Compact (`.dm7f`) | Sens |
@@ -46,6 +51,11 @@ M32DM7Converter --in "Accueil_Festival.dm7f" --out "Accueil_M32.scn"
 
 Compiled natively for **macOS (Universal Binary Apple Silicon `arm64` + Intel `x86_64`)** and **Windows 64-bit**, it supports drag-and-drop GUI workflows as well as scriptable Command-Line Interface (CLI) execution.
 
+### ✨ What's New in v12.0.0 Stage Edition
+- **Printable Stage Patch Sheet (`_PatchList.html`):** Automatically generates a color-coded HTML sheet ready for stage crew or PDF export (console color badges, instrument names, stereo links, +48V, preamp gain, HPF, Dante ports, and Mix Buses 1..16).
+- **Spreadsheet Export (`_PatchList.csv`):** Generates a CSV file ready for Microsoft Excel, Apple Numbers, and Google Sheets.
+- **Auto-Open Workflow:** Automatically opens the generated patch sheet right after conversion on both macOS and Windows.
+
 ### 📊 Compatibility Matrix & Translated Parameters
 
 | Category | Midas M32 / Behringer X32 (`.scn` / `.shw`) | Yamaha DM7 / DM7 Compact (`.dm7f`) | Direction |
@@ -74,6 +84,7 @@ M32DM7Converter --in "Festival_FOH.dm7f" --out "Festival_M32.scn"
 ```
 
 ### 📦 Downloads & License
-- **Releases:** https://github.com
+- **Releases:** https://github.comLGProd-Audio/M32-DM7-Converter/releases
+
 - **Author:** [LGProd-Audio](https://github.com "LGProd-Audio GitHub") — December 2026
 - **License:** GNU General Public License v3.0 (`GNU GPLv3`)
