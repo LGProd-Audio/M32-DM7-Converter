@@ -10,43 +10,75 @@
 #include <algorithm>
 #include <iomanip>
 #include <cstring>
+#include <stdexcept>
 
-struct EQBand {
-    std::string type = "PEQ";
-    double freq = 1000.0;
-    double gain = 0.0;
-    double q = 2.0;
-};
+namespace MBDFOffsets {
+    constexpr size_t kCurrentBlockSize     = 402756;
+    constexpr size_t kSceneBlockSize       = 401516;
+    constexpr size_t kSceneBlockShift      = 23552;
 
-struct GateData {
-    bool on = false;
-    double threshold = -60.0;
-    double range = 60.0;
-    double attack = 1.0;
-    double release = 100.0;
-};
+    constexpr size_t kChannelStart         = 23070;
+    constexpr size_t kChannelStride        = 1785;
+    constexpr size_t kStereoTypeRelOffset  = 8;
+    constexpr size_t kNameOffset           = 0;
+    constexpr size_t kNameMaxLen           = 64;
+    constexpr size_t kColorOffset          = 64;
+    constexpr size_t kColorMaxLen          = 8;
+    constexpr size_t kPatchPortOffset      = 84;
+    constexpr size_t kPreampFlagsOffset    = 101;
+    constexpr size_t kGainOffset           = 102;
+    constexpr size_t kHpfOnOffset          = 124;
+    constexpr size_t kHpfFreqOffset        = 125;
+    constexpr size_t kChEqOnOffset         = 174;
+    constexpr size_t kChEqBand1Offset      = 190;
 
-struct CompData {
-    bool on = false;
-    double threshold = 0.0;
-    double ratio = 3.0;
-    double makeup = 0.0;
-    double attack = 10.0;
-    double release = 100.0;
-};
+    constexpr size_t kGateOnOffset         = 469;
+    constexpr size_t kGateThreshOffset     = 487;
+    constexpr size_t kGateRangeOffset      = 495;
+    constexpr size_t kGateAttackOffset     = 499;
+    constexpr size_t kGateReleaseOffset    = 503;
 
-struct SendData {
-    bool on = false;
-    double levelDb = -100.0;
-    bool postFader = true;
-};
+    constexpr size_t kCompOnOffset         = 891;
+    constexpr size_t kCompThreshOffset     = 909;
+    constexpr size_t kCompRatioOffset      = 913;
+    constexpr size_t kCompReleaseOffset    = 917;
+    constexpr size_t kCompAttackOffset     = 921;
+    constexpr size_t kCompMakeupOffset     = 925;
 
-struct FXSlotData {
-    int slot = 1;
-    std::string type = "HALL";
-    double param1 = 1.8; // Decay / Delay time
-    double param2 = 20.0; // Pre-delay / Feedback
-};
+    constexpr size_t kMixSend1Offset       = 1316;
+    constexpr size_t kMixSendStride        = 7;
+    constexpr size_t kPanOffset            = 1746;
+    constexpr size_t kDcaMaskOffset        = 1752;
+    constexpr size_t kMuteGrpMaskOffset    = 1755;
+    constexpr size_t kChMuteOffset         = 1766;
+    constexpr size_t kChFaderOffset        = 1768;
+
+    constexpr size_t kBusStart             = 237271;
+    constexpr size_t kBusStride            = 647;
+    constexpr size_t kBusEqOnOffset        = 127;
+    constexpr size_t kBusEqBand1Offset     = 143;
+    constexpr size_t kBusMtxSend1Offset    = 506;
+    constexpr size_t kBusMuteOffset        = 610;
+    constexpr size_t kBusFaderOffset       = 611;
+
+    constexpr size_t kMtxStart             = 268319;
+    constexpr size_t kMtxStride            = 518;
+    constexpr size_t kMainStart            = 274533;
+    constexpr size_t kMainStride           = 743;
+    constexpr size_t kMainMuteOffset       = 706;
+    constexpr size_t kMainFaderOffset      = 707;
+
+    constexpr size_t kDcaStart             = 277505;
+    constexpr size_t kDcaStride            = 88;
+    constexpr size_t kDcaMuteOffset        = 80;
+    constexpr size_t kDcaFaderOffset       = 81;
+}
+
+struct EQBand { std::string type = "PEQ"; double freq = 1000.0; double gain = 0.0; double q = 2.0; };
+struct GateData { bool on = false; double threshold = -60.0; double range = 60.0; double attack = 1.0; double release = 100.0; };
+struct CompData { bool on = false; double threshold = 0.0; double ratio = 3.0; double makeup = 0.0; double attack = 10.0; double release = 100.0; };
+struct SendData { bool on = false; double levelDb = -100.0; bool postFader = true; };
+struct FXSlotData { int slot = 1; std::string type = "HALL"; double param1 = 1.8; double param2 = 20.0; };
 
 struct StripData {
     std::string type = "CH";
@@ -79,6 +111,11 @@ struct ShowParseResult {
     int dynActive = 0;
     int sendActive = 0;
     int linkCount = 0;
+};
+
+struct ConvertResult {
+    bool success = false;
+    std::string errorMessage = "";
 };
 
 inline double m32FloatToDb(double val) {
@@ -167,18 +204,29 @@ inline std::string mapDM7FlagToEQType(uint8_t flag, int bandIdx, int totalBands)
     return "PEQ";
 }
 
+// Décompression zlib dynamique par blocs de 64 Ko (sans plafond fixe de taille)
 inline bool decompressZlibAt(const std::vector<uint8_t>& src, size_t offset, std::vector<uint8_t>& outDec, size_t& compressedBytesRead) {
     if (offset >= src.size()) return false;
     z_stream strm{};
     strm.next_in = const_cast<Bytef*>(src.data() + offset);
     strm.avail_in = static_cast<uInt>(src.size() - offset);
     if (inflateInit(&strm) != Z_OK) return false;
-    outDec.resize(1024 * 1024);
-    strm.next_out = outDec.data();
-    strm.avail_out = static_cast<uInt>(outDec.size());
-    int ret = inflate(&strm, Z_FINISH);
-    if (ret != Z_STREAM_END && ret != Z_OK) { inflateEnd(&strm); return false; }
-    outDec.resize(strm.total_out);
+
+    outDec.clear();
+    uint8_t chunk[65536];
+    int ret = Z_OK;
+    do {
+        strm.next_out = chunk;
+        strm.avail_out = sizeof(chunk);
+        ret = inflate(&strm, Z_NO_FLUSH);
+        if (ret != Z_OK && ret != Z_STREAM_END) {
+            inflateEnd(&strm);
+            return false;
+        }
+        size_t produced = sizeof(chunk) - strm.avail_out;
+        outDec.insert(outDec.end(), chunk, chunk + produced);
+    } while (ret != Z_STREAM_END);
+
     compressedBytesRead = strm.total_in;
     inflateEnd(&strm);
     return true;
@@ -218,140 +266,140 @@ inline void writeEQBands(std::vector<uint8_t>& dec, size_t baseOff, size_t onOff
         writeU16LE(dec, bOff + 6, qVal);
         dec[bOff + 8] = mapEQTypeToDM7Flag(st.eq[b].type);
     }
-
 }
 
 inline void patchMBDFMemoryBlock(std::vector<uint8_t>& dec, std::map<std::string, StripData>& strips, size_t shift, bool forceDantePatch) {
+    using namespace MBDFOffsets;
     for (int i = 1; i <= 32; ++i) {
         const auto& st = strips["CH_" + std::to_string(i)];
-        size_t off = (23070 + shift) + (i - 1) * 1785;
-        if (off >= 8 && off + 1785 <= dec.size()) {
-            writeFixedString(dec, off - 8, 8, st.stereoLinked ? "STEREO" : "MONO");
+        size_t off = (kChannelStart + shift) + (i - 1) * kChannelStride;
+        if (off >= kStereoTypeRelOffset && off + kChannelStride <= dec.size()) {
+            writeFixedString(dec, off - kStereoTypeRelOffset, 8, st.stereoLinked ? "STEREO" : "MONO");
         }
-        writeFixedString(dec, off, 64, st.name);
-        writeFixedString(dec, off + 64, 8, st.color);
-        if (off + 1785 <= dec.size()) {
+        writeFixedString(dec, off + kNameOffset, kNameMaxLen, st.name);
+        writeFixedString(dec, off + kColorOffset, kColorMaxLen, st.color);
+        if (off + kChannelStride <= dec.size()) {
             if (forceDantePatch) {
-                dec[off + 84] = 0x00;
-                dec[off + 85] = static_cast<uint8_t>(i - 1);
-                dec[off + 86] = 0xa0;
-                dec[off + 87] = 0x01;
+                dec[off + kPatchPortOffset]     = 0x00;
+                dec[off + kPatchPortOffset + 1] = static_cast<uint8_t>(i - 1);
+                dec[off + kPatchPortOffset + 2] = 0xa0;
+                dec[off + kPatchPortOffset + 3] = 0x01;
             }
-            uint8_t flags = dec[off + 101] & ~0x03;
+            uint8_t flags = dec[off + kPreampFlagsOffset] & ~0x03;
             if (st.phaseInvert) flags |= 0x01;
             if (st.phantom48V)  flags |= 0x02;
-            dec[off + 101] = flags;
-            writeI16LE(dec, off + 102, static_cast<int16_t>(std::round(std::clamp(st.gain, -6.0, 66.0) * 10.0)));
-            dec[off + 124] = st.hpfOn ? 0x01 : 0x00;
-            writeU32LE(dec, off + 125, static_cast<uint32_t>(std::round(std::clamp(st.hpfFreq, 20.0, 600.0) * 10.0)));
-            writeEQBands(dec, off, 174, 190, 4, st);
+            dec[off + kPreampFlagsOffset] = flags;
+            writeI16LE(dec, off + kGainOffset, static_cast<int16_t>(std::round(std::clamp(st.gain, -6.0, 66.0) * 10.0)));
+            dec[off + kHpfOnOffset] = st.hpfOn ? 0x01 : 0x00;
+            writeU32LE(dec, off + kHpfFreqOffset, static_cast<uint32_t>(std::round(std::clamp(st.hpfFreq, 20.0, 600.0) * 10.0)));
+            writeEQBands(dec, off, kChEqOnOffset, kChEqBand1Offset, 4, st);
 
-            dec[off + 469] = st.gate.on ? 0x01 : 0x00;
-            writeI32LE(dec, off + 487, static_cast<int32_t>(std::round(std::clamp(st.gate.threshold, -80.0, 0.0) * 100.0)));
-            writeI32LE(dec, off + 495, static_cast<int32_t>(std::round(-std::clamp(st.gate.range, 0.0, 80.0) * 100.0)));
-            writeU32LE(dec, off + 499, static_cast<uint32_t>(std::round(std::clamp(st.gate.attack, 0.0, 120.0) * 100.0)));
-            writeU32LE(dec, off + 503, static_cast<uint32_t>(std::round(std::clamp(st.gate.release, 5.0, 4000.0) * 100.0)));
+            dec[off + kGateOnOffset] = st.gate.on ? 0x01 : 0x00;
+            writeI32LE(dec, off + kGateThreshOffset, static_cast<int32_t>(std::round(std::clamp(st.gate.threshold, -80.0, 0.0) * 100.0)));
+            writeI32LE(dec, off + kGateRangeOffset, static_cast<int32_t>(std::round(-std::clamp(st.gate.range, 0.0, 80.0) * 100.0)));
+            writeU32LE(dec, off + kGateAttackOffset, static_cast<uint32_t>(std::round(std::clamp(st.gate.attack, 0.0, 120.0) * 100.0)));
+            writeU32LE(dec, off + kGateReleaseOffset, static_cast<uint32_t>(std::round(std::clamp(st.gate.release, 5.0, 4000.0) * 100.0)));
 
-            dec[off + 891] = st.comp.on ? 0x01 : 0x00;
-            writeI32LE(dec, off + 909, static_cast<int32_t>(std::round(std::clamp(st.comp.threshold, -60.0, 0.0) * 100.0)));
+            dec[off + kCompOnOffset] = st.comp.on ? 0x01 : 0x00;
+            writeI32LE(dec, off + kCompThreshOffset, static_cast<int32_t>(std::round(std::clamp(st.comp.threshold, -60.0, 0.0) * 100.0)));
             uint32_t ratIdx = 13;
             if (st.comp.ratio <= 1.2) ratIdx = 1; else if (st.comp.ratio <= 1.5) ratIdx = 4;
             else if (st.comp.ratio <= 2.0) ratIdx = 7; else if (st.comp.ratio <= 3.0) ratIdx = 10;
             else if (st.comp.ratio <= 4.0) ratIdx = 12; else if (st.comp.ratio <= 6.0) ratIdx = 14;
             else if (st.comp.ratio <= 10.0) ratIdx = 16; else ratIdx = 18;
-            writeU32LE(dec, off + 913, ratIdx);
-            writeU32LE(dec, off + 917, static_cast<uint32_t>(std::round(std::clamp(st.comp.release, 5.0, 4000.0) * 100.0)));
-            writeU32LE(dec, off + 921, static_cast<uint32_t>(std::round(std::clamp(st.comp.attack, 0.0, 120.0))));
-            writeI32LE(dec, off + 925, static_cast<int32_t>(std::round(std::clamp(st.comp.makeup, 0.0, 24.0) * 10.0)));
+            writeU32LE(dec, off + kCompRatioOffset, ratIdx);
+            writeU32LE(dec, off + kCompReleaseOffset, static_cast<uint32_t>(std::round(std::clamp(st.comp.release, 5.0, 4000.0) * 100.0)));
+            writeU32LE(dec, off + kCompAttackOffset, static_cast<uint32_t>(std::round(std::clamp(st.comp.attack, 0.0, 120.0))));
+            writeI32LE(dec, off + kCompMakeupOffset, static_cast<int32_t>(std::round(std::clamp(st.comp.makeup, 0.0, 24.0) * 10.0)));
 
             for (int s = 0; s < 16; ++s) {
-                size_t sOff = off + 1316 + s * 7;
+                size_t sOff = off + kMixSend1Offset + s * kMixSendStride;
                 dec[sOff] = st.sends[s].postFader ? 0x01 : 0x00;
                 int16_t sLvl = (st.sends[s].levelDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.sends[s].levelDb, -138.0, 10.0) * 100.0));
                 writeI16LE(dec, sOff + 3, sLvl);
                 if (st.sends[s].on) dec[sOff + 6] |= 0x01; else dec[sOff + 6] &= ~0x01;
             }
 
-            dec[off + 1746] = static_cast<uint8_t>(static_cast<int8_t>(std::round(std::clamp(st.pan, -100.0, 100.0) * 0.63)));
-            dec[off + 1752] = static_cast<uint8_t>(st.dcaMask & 0xFF);
-            dec[off + 1755] = static_cast<uint8_t>(st.muteGrpMask & 0x3F);
-            if (st.mute) dec[off + 1766] &= ~0x01; else dec[off + 1766] |= 0x01;
+            dec[off + kPanOffset] = static_cast<uint8_t>(static_cast<int8_t>(std::round(std::clamp(st.pan, -100.0, 100.0) * 0.63)));
+            dec[off + kDcaMaskOffset] = static_cast<uint8_t>(st.dcaMask & 0xFF);
+            dec[off + kMuteGrpMaskOffset] = static_cast<uint8_t>(st.muteGrpMask & 0x3F);
+            if (st.mute) dec[off + kChMuteOffset] &= ~0x01; else dec[off + kChMuteOffset] |= 0x01;
             int16_t fdrVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
-            writeI16LE(dec, off + 1768, fdrVal);
+            writeI16LE(dec, off + kChFaderOffset, fdrVal);
         }
     }
 
     for (int i = 1; i <= 8; ++i) {
         const auto& st = strips["AUX_" + std::to_string(i)];
-        size_t off = (23070 + shift) + (32 + i - 1) * 1785;
-        writeFixedString(dec, off, 64, st.name);
-        writeFixedString(dec, off + 64, 8, st.color);
-        if (off + 1785 <= dec.size()) {
-            writeEQBands(dec, off, 174, 190, 4, st);
+        size_t off = (kChannelStart + shift) + (32 + i - 1) * kChannelStride;
+        writeFixedString(dec, off + kNameOffset, kNameMaxLen, st.name);
+        writeFixedString(dec, off + kColorOffset, kColorMaxLen, st.color);
+        if (off + kChannelStride <= dec.size()) {
+            writeEQBands(dec, off, kChEqOnOffset, kChEqBand1Offset, 4, st);
             for (int s = 0; s < 16; ++s) {
-                size_t sOff = off + 1316 + s * 7;
+                size_t sOff = off + kMixSend1Offset + s * kMixSendStride;
                 dec[sOff] = st.sends[s].postFader ? 0x01 : 0x00;
                 int16_t sLvl = (st.sends[s].levelDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.sends[s].levelDb, -138.0, 10.0) * 100.0));
                 writeI16LE(dec, sOff + 3, sLvl);
                 if (st.sends[s].on) dec[sOff + 6] |= 0x01; else dec[sOff + 6] &= ~0x01;
             }
-            if (st.mute) dec[off + 1766] &= ~0x01; else dec[off + 1766] |= 0x01;
+            if (st.mute) dec[off + kChMuteOffset] &= ~0x01; else dec[off + kChMuteOffset] |= 0x01;
             int16_t fdrVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
-            writeI16LE(dec, off + 1768, fdrVal);
+            writeI16LE(dec, off + kChFaderOffset, fdrVal);
         }
     }
 
     for (int i = 1; i <= 16; ++i) {
         const auto& st = strips["BUS_" + std::to_string(i)];
-        size_t off = (237271 + shift) + (i - 1) * 647;
-        writeFixedString(dec, off, 64, st.name);
-        writeFixedString(dec, off + 64, 8, st.color);
-        writeEQBands(dec, off, 127, 143, 4, st);
-        if (off + 647 <= dec.size()) {
+        size_t off = (kBusStart + shift) + (i - 1) * kBusStride;
+        writeFixedString(dec, off + kNameOffset, kNameMaxLen, st.name);
+        writeFixedString(dec, off + kColorOffset, kColorMaxLen, st.color);
+        writeEQBands(dec, off, kBusEqOnOffset, kBusEqBand1Offset, 4, st);
+        if (off + kBusStride <= dec.size()) {
             for (int m = 0; m < 6; ++m) {
-                size_t mOff = off + 506 + m * 7;
+                size_t mOff = off + kBusMtxSend1Offset + m * kMixSendStride;
                 dec[mOff] = st.sends[m].postFader ? 0x01 : 0x00;
                 int16_t mLvl = (st.sends[m].levelDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.sends[m].levelDb, -138.0, 10.0) * 100.0));
                 writeI16LE(dec, mOff + 3, mLvl);
                 if (st.sends[m].on) dec[mOff + 6] |= 0x01; else dec[mOff + 6] &= ~0x01;
             }
-            if (st.mute) dec[off + 610] &= ~0x01; else dec[off + 610] |= 0x01;
+            if (st.mute) dec[off + kBusMuteOffset] &= ~0x01; else dec[off + kBusMuteOffset] |= 0x01;
             int16_t fdrVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
-            writeI16LE(dec, off + 611, fdrVal);
+            writeI16LE(dec, off + kBusFaderOffset, fdrVal);
         }
     }
 
     for (int i = 1; i <= 6; ++i) {
         const auto& st = strips["MTX_" + std::to_string(i)];
-        size_t off = (268319 + shift) + (i - 1) * 518;
-        writeFixedString(dec, off, 64, st.name);
-        writeFixedString(dec, off + 64, 8, st.color);
-        writeEQBands(dec, off, 127, 143, 4, st);
+        size_t off = (kMtxStart + shift) + (i - 1) * kMtxStride;
+        writeFixedString(dec, off + kNameOffset, kNameMaxLen, st.name);
+        writeFixedString(dec, off + kColorOffset, kColorMaxLen, st.color);
+        writeEQBands(dec, off, kBusEqOnOffset, kBusEqBand1Offset, 4, st);
     }
 
     auto writeMainBlock = [&](size_t mOff, const StripData& st) {
-        writeFixedString(dec, mOff, 64, st.name);
-        writeFixedString(dec, mOff + 64, 8, st.color);
-        writeEQBands(dec, mOff, 127, 143, 6, st);
-        if (mOff + 743 <= dec.size()) {
-            if (st.mute) dec[mOff + 706] &= ~0x01; else dec[mOff + 706] |= 0x01;
+        writeFixedString(dec, mOff + kNameOffset, kNameMaxLen, st.name);
+        writeFixedString(dec, mOff + kColorOffset, kColorMaxLen, st.color);
+        writeEQBands(dec, mOff, kBusEqOnOffset, kBusEqBand1Offset, 6, st);
+        if (mOff + kMainStride <= dec.size()) {
+            if (st.mute) dec[mOff + kMainMuteOffset] &= ~0x01; else dec[mOff + kMainMuteOffset] |= 0x01;
             int16_t fVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
-            writeI16LE(dec, mOff + 707, fVal);
+            writeI16LE(dec, mOff + kMainFaderOffset, fVal);
         }
     };
-    writeMainBlock(274533 + shift, strips["MAIN_1"]);
-    writeMainBlock(274533 + shift + 743, strips["MAIN_1"]);
-    writeMainBlock(274533 + shift + 2 * 743, strips["MAIN_2"]);
+    writeMainBlock(kMainStart + shift, strips["MAIN_1"]);
+    writeMainBlock(kMainStart + shift + kMainStride, strips["MAIN_1"]);
+    writeMainBlock(kMainStart + shift + 2 * kMainStride, strips["MAIN_2"]);
 
     for (int i = 1; i <= 8; ++i) {
         const auto& st = strips["DCA_" + std::to_string(i)];
-        size_t off = (277505 + shift) + (i - 1) * 88;
-        writeFixedString(dec, off, 64, st.name);
-        writeFixedString(dec, off + 64, 8, st.color);
-        if (off + 88 <= dec.size()) {
-            if (st.mute) dec[off + 80] &= ~0x01; else dec[off + 80] |= 0x01;
+        size_t off = (kDcaStart + shift) + (i - 1) * kDcaStride;
+        writeFixedString(dec, off + kNameOffset, kNameMaxLen, st.name);
+        writeFixedString(dec, off + kColorOffset, kColorMaxLen, st.color);
+        if (off + kDcaStride <= dec.size()) {
+            if (st.mute) dec[off + kDcaMuteOffset] &= ~0x01; else dec[off + kDcaMuteOffset] |= 0x01;
             int16_t fVal = (st.faderDb <= -90.0) ? -32768 : static_cast<int16_t>(std::round(std::clamp(st.faderDb, -138.0, 10.0) * 100.0));
-            writeI16LE(dec, off + 81, fVal);
+            writeI16LE(dec, off + kDcaFaderOffset, fVal);
         }
     }
 }
@@ -371,7 +419,7 @@ inline ShowParseResult parseM32SceneFile(const std::string& inputPath) {
     initStrip("MAIN", 2, "Mono/C");
 
     std::ifstream inFile(inputPath);
-    if (!inFile.is_open()) return res;
+    if (!inFile.is_open()) throw std::runtime_error("Impossible d'ouvrir le fichier source M32 (.scn).");
 
     std::string line;
     while (std::getline(inFile, line)) {
@@ -534,198 +582,227 @@ inline ShowParseResult parseM32SceneFile(const std::string& inputPath) {
     return res;
 }
 
-inline bool writeDM7FromScenes(const std::vector<ShowParseResult>& scenes, const std::string& outputPath, const std::string& templateDm7Path, bool forceDantePatch) {
-    if (scenes.empty()) return false;
-    std::ifstream tplFile(templateDm7Path, std::ios::binary);
-    if (!tplFile.is_open()) return false;
-    std::vector<uint8_t> fileData((std::istreambuf_iterator<char>(tplFile)), std::istreambuf_iterator<char>());
-    tplFile.close();
+inline ConvertResult writeDM7FromScenesEx(const std::vector<ShowParseResult>& scenes, const std::string& outputPath, const std::string& templateDm7Path, bool forceDantePatch) {
+    using namespace MBDFOffsets;
+    try {
+        if (scenes.empty()) return {false, "Aucune scène M32 valide à convertir."};
+        std::ifstream tplFile(templateDm7Path, std::ios::binary);
+        if (!tplFile.is_open()) return {false, "Fichier modèle Yamaha DM7 (base.dm7f) introuvable."};
+        std::vector<uint8_t> fileData((std::istreambuf_iterator<char>(tplFile)), std::istreambuf_iterator<char>());
+        tplFile.close();
 
-    struct ZlibChunk { size_t offset; size_t origCompSize; std::vector<uint8_t> newCompData; };
-    std::vector<ZlibChunk> chunks;
-    int sceneSlotIdx = 0;
+        const std::string magic = "#YAMAHA MBDFProjectFile";
+        if (fileData.size() < 1024 || std::memcmp(fileData.data(), magic.data(), magic.size()) != 0) {
+            return {false, "Le fichier modèle n'est pas un projet Yamaha DM7 valide (#YAMAHA MBDFProjectFile)."};
+        }
 
-    for (size_t pos = 0; pos + 2 < fileData.size(); ++pos) {
-        if (fileData[pos] == 0x78 && (fileData[pos+1] == 0x9c || fileData[pos+1] == 0xda || fileData[pos+1] == 0x01)) {
-            std::vector<uint8_t> dec;
-            size_t compRead = 0;
-            if (decompressZlibAt(fileData, pos, dec, compRead)) {
-                if (dec.size() == 402756 || dec.size() == 401516) {
-                    size_t shift = (dec.size() == 401516) ? 23552 : 0;
-                    ShowParseResult targetScene = scenes[0];
-                    if (dec.size() == 401516 && scenes.size() > 1) {
-                        targetScene = scenes[std::min(static_cast<size_t>(sceneSlotIdx), scenes.size() - 1)];
-                        sceneSlotIdx++;
+        struct ZlibChunk { size_t offset; size_t origCompSize; std::vector<uint8_t> newCompData; };
+        std::vector<ZlibChunk> chunks;
+        int sceneSlotIdx = 0;
+
+        for (size_t pos = 0; pos + 2 < fileData.size(); ++pos) {
+            if (fileData[pos] == 0x78 && (fileData[pos+1] == 0x9c || fileData[pos+1] == 0xda || fileData[pos+1] == 0x01)) {
+                std::vector<uint8_t> dec;
+                size_t compRead = 0;
+                if (decompressZlibAt(fileData, pos, dec, compRead)) {
+                    if (dec.size() == kCurrentBlockSize || dec.size() == kSceneBlockSize) {
+                        size_t shift = (dec.size() == kSceneBlockSize) ? kSceneBlockShift : 0;
+                        ShowParseResult targetScene = scenes[0];
+                        if (dec.size() == kSceneBlockSize && scenes.size() > 1) {
+                            targetScene = scenes[std::min(static_cast<size_t>(sceneSlotIdx), scenes.size() - 1)];
+                            sceneSlotIdx++;
+                        }
+                        patchMBDFMemoryBlock(dec, targetScene.strips, shift, forceDantePatch);
+                        std::vector<uint8_t> reComp;
+                        if (compressZlib(dec, reComp)) chunks.push_back({pos, compRead, reComp});
                     }
-                    patchMBDFMemoryBlock(dec, targetScene.strips, shift, forceDantePatch);
-                    std::vector<uint8_t> reComp;
-                    if (compressZlib(dec, reComp)) chunks.push_back({pos, compRead, reComp});
+                    pos += compRead - 1;
                 }
-                pos += compRead - 1;
             }
         }
-    }
-    if (chunks.empty()) return false;
+        if (chunks.empty()) return {false, "Aucun bloc mémoire DM7 compatible trouvé dans le fichier modèle."};
 
-    std::vector<uint8_t> outBuf;
-    size_t cursor = 0;
-    for (const auto& chk : chunks) {
-        outBuf.insert(outBuf.end(), fileData.begin() + cursor, fileData.begin() + chk.offset);
-        uint32_t newSz = static_cast<uint32_t>(chk.newCompData.size());
-        uint32_t oldSz = static_cast<uint32_t>(chk.origCompSize);
-        for (size_t back = 4; back <= 84 && back <= outBuf.size(); ++back) {
-            size_t p = outBuf.size() - back;
-            uint32_t valBE = (outBuf[p] << 24) | (outBuf[p+1] << 16) | (outBuf[p+2] << 8) | outBuf[p+3];
-            if (valBE == oldSz) {
-                outBuf[p] = (newSz >> 24) & 0xFF; outBuf[p+1] = (newSz >> 16) & 0xFF;
-                outBuf[p+2] = (newSz >> 8) & 0xFF; outBuf[p+3] = newSz & 0xFF;
-                break;
+        std::vector<uint8_t> outBuf;
+        size_t cursor = 0;
+        for (const auto& chk : chunks) {
+            outBuf.insert(outBuf.end(), fileData.begin() + cursor, fileData.begin() + chk.offset);
+            uint32_t newSz = static_cast<uint32_t>(chk.newCompData.size());
+            uint32_t oldSz = static_cast<uint32_t>(chk.origCompSize);
+            for (size_t back = 4; back <= 84 && back <= outBuf.size(); ++back) {
+                size_t p = outBuf.size() - back;
+                uint32_t valBE = (outBuf[p] << 24) | (outBuf[p+1] << 16) | (outBuf[p+2] << 8) | outBuf[p+3];
+                if (valBE == oldSz) {
+                    outBuf[p] = (newSz >> 24) & 0xFF; outBuf[p+1] = (newSz >> 16) & 0xFF;
+                    outBuf[p+2] = (newSz >> 8) & 0xFF; outBuf[p+3] = newSz & 0xFF;
+                    break;
+                }
             }
+            outBuf.insert(outBuf.end(), chk.newCompData.begin(), chk.newCompData.end());
+            size_t pad = (4 - (chk.newCompData.size() % 4)) % 4;
+            for (size_t z = 0; z < pad; ++z) outBuf.push_back(0x00);
+            size_t origPad = (4 - (chk.origCompSize % 4)) % 4;
+            cursor = chk.offset + chk.origCompSize + origPad;
         }
-        outBuf.insert(outBuf.end(), chk.newCompData.begin(), chk.newCompData.end());
-        size_t pad = (4 - (chk.newCompData.size() % 4)) % 4;
-        for (size_t z = 0; z < pad; ++z) outBuf.push_back(0x00);
-        size_t origPad = (4 - (chk.origCompSize % 4)) % 4;
-        cursor = chk.offset + chk.origCompSize + origPad;
-    }
-    outBuf.insert(outBuf.end(), fileData.begin() + cursor, fileData.end());
+        outBuf.insert(outBuf.end(), fileData.begin() + cursor, fileData.end());
 
-    if (std::ifstream(outputPath).good()) std::rename(outputPath.c_str(), (outputPath + ".bak").c_str());
-    std::ofstream outFile(outputPath, std::ios::binary);
-    if (!outFile.is_open()) return false;
-    outFile.write(reinterpret_cast<const char*>(outBuf.data()), outBuf.size());
-    outFile.close();
+        if (std::ifstream(outputPath).good()) std::rename(outputPath.c_str(), (outputPath + ".bak").c_str());
+        std::ofstream outFile(outputPath, std::ios::binary);
+        if (!outFile.is_open()) return {false, "Permission d'écriture refusée sur le fichier de destination."};
+        outFile.write(reinterpret_cast<const char*>(outBuf.data()), outBuf.size());
+        outFile.close();
 
-    std::ofstream logFile(outputPath + "_Rapport.txt");
-    if (logFile.is_open()) {
-        const auto& s0 = scenes[0];
-        logFile << "=== RAPPORT DE CONVERSION MIDAS M32 -> YAMAHA DM7 (v10.0 Ultimate) ===\n";
-        logFile << "Destination : " << outputPath << " | Scenes assemblees : " << scenes.size() << "\n";
-        logFile << "Patch I/O : " << (forceDantePatch ? "Remappe Dante 1..32" : "Conserve depuis modele DM7") << "\n";
-        logFile << "Paires Stereo Link : " << s0.linkCount << " | EQ actives : " << s0.eqActive << " | Comp actifs : " << s0.dynActive << " | Sends actifs : " << s0.sendActive << "\n\n";
-        logFile << "--- RACKS D'EFFETS DETECTES (M32 FX 1..4) ---\n";
-        for (int f = 0; f < 4; ++f) {
-            logFile << "FX " << (f+1) << " : " << s0.fx[f].type << " (Par1: " << s0.fx[f].param1 << ", Par2: " << s0.fx[f].param2 << ")\n";
+        std::ofstream logFile(outputPath + "_Rapport.txt");
+        if (logFile.is_open()) {
+            const auto& s0 = scenes[0];
+            logFile << "=== RAPPORT DE CONVERSION MIDAS M32 -> YAMAHA DM7 (v10.0 Ultimate) ===\n";
+            logFile << "Destination : " << outputPath << " | Scenes assemblees : " << scenes.size() << "\n";
+            logFile << "Patch I/O : " << (forceDantePatch ? "Remappe Dante 1..32" : "Conserve depuis modele DM7") << "\n";
+            logFile << "Paires Stereo Link : " << s0.linkCount << " | EQ actives : " << s0.eqActive << " | Comp actifs : " << s0.dynActive << " | Sends actifs : " << s0.sendActive << "\n\n";
+            logFile << "--- RACKS D'EFFETS DETECTES (M32 FX 1..4) ---\n";
+            for (int f = 0; f < 4; ++f) {
+                logFile << "FX " << (f+1) << " : " << s0.fx[f].type << " (Par1: " << s0.fx[f].param1 << ", Par2: " << s0.fx[f].param2 << ")\n";
+            }
+            logFile << "\n--- DETAIL DES 32 TRANCHES (SCENE 1) ---\n";
+            for (int i = 1; i <= 32; ++i) {
+                const auto& st = s0.strips.at("CH_" + std::to_string(i));
+                logFile << "CH " << std::setw(2) << i << " : \"" << st.name << "\" (" << st.color << (st.stereoLinked ? ", STEREO" : "")
+                        << ") | Gain: " << st.gain << " dB | 48V: " << (st.phantom48V?"ON":"OFF")
+                        << " | HPF: " << (st.hpfOn?"ON":"OFF") << " (" << st.hpfFreq << "Hz) | EQ: " << (st.eqOn?"ON":"OFF")
+                        << " | Comp: " << (st.comp.on?"ON":"OFF") << " | Fader: " << st.faderDb << " dB\n";
+            }
+            logFile.close();
         }
-        logFile << "\n--- DETAIL DES 32 TRANCHES (SCENE 1) ---\n";
-        for (int i = 1; i <= 32; ++i) {
-            const auto& st = s0.strips.at("CH_" + std::to_string(i));
-            logFile << "CH " << std::setw(2) << i << " : \"" << st.name << "\" (" << st.color << (st.stereoLinked ? ", STEREO" : "")
-                    << ") | Gain: " << st.gain << " dB | 48V: " << (st.phantom48V?"ON":"OFF")
-                    << " | HPF: " << (st.hpfOn?"ON":"OFF") << " (" << st.hpfFreq << "Hz) | EQ: " << (st.eqOn?"ON":"OFF")
-                    << " | Comp: " << (st.comp.on?"ON":"OFF") << " | Fader: " << st.faderDb << " dB\n";
-        }
-        logFile.close();
+        return {true, ""};
+    } catch (const std::exception& e) {
+        return {false, e.what()};
     }
-    return true;
+}
+
+inline bool writeDM7FromScenes(const std::vector<ShowParseResult>& scenes, const std::string& outputPath, const std::string& templateDm7Path, bool forceDantePatch) {
+    return writeDM7FromScenesEx(scenes, outputPath, templateDm7Path, forceDantePatch).success;
 }
 
 inline bool convertM32ToDM7(const std::string& inputPath, const std::string& outputPath, const std::string& templateDm7Path, bool forceDantePatch = false) {
-    return writeDM7FromScenes({ parseM32SceneFile(inputPath) }, outputPath, templateDm7Path, forceDantePatch);
+    try { return writeDM7FromScenesEx({ parseM32SceneFile(inputPath) }, outputPath, templateDm7Path, forceDantePatch).success; }
+    catch (...) { return false; }
+}
+
+inline ConvertResult convertDM7ToM32Ex(const std::string& inputPath, const std::string& outputPath) {
+    using namespace MBDFOffsets;
+    try {
+        std::ifstream inFile(inputPath, std::ios::binary);
+        if (!inFile.is_open()) return {false, "Impossible d'ouvrir le fichier Yamaha DM7 (.dm7f)."};
+        std::vector<uint8_t> fileData((std::istreambuf_iterator<char>(inFile)), std::istreambuf_iterator<char>());
+        inFile.close();
+
+        const std::string magic = "#YAMAHA MBDFProjectFile";
+        if (fileData.size() < 1024 || std::memcmp(fileData.data(), magic.data(), magic.size()) != 0) {
+            return {false, "En-tête #YAMAHA MBDFProjectFile invalide."};
+        }
+
+        std::vector<uint8_t> dec;
+        bool foundCurrent = false;
+        for (size_t pos = 0; pos + 2 < fileData.size(); ++pos) {
+            if (fileData[pos] == 0x78 && (fileData[pos+1] == 0x9c || fileData[pos+1] == 0xda || fileData[pos+1] == 0x01)) {
+                size_t compRead = 0;
+                if (decompressZlibAt(fileData, pos, dec, compRead) && dec.size() == kCurrentBlockSize) { foundCurrent = true; break; }
+            }
+        }
+        if (!foundCurrent) return {false, "Bloc mémoire actif Current introuvable dans le projet DM7."};
+
+        std::ofstream outFile(outputPath);
+        if (!outFile.is_open()) return {false, "Permission d'écriture refusée sur le fichier .scn de sortie."};
+        outFile << "#2.7# \"Converted_From_DM7\" 0 0 0 0 1\n";
+
+        auto exportEQ = [&](const std::string& baseOsc, size_t off, size_t onOff, size_t b1Off, int numBands) {
+            outFile << baseOsc << "/eq " << (dec[off + onOff] ? "ON" : "OFF") << "\n";
+            for (int b = 0; b < numBands; ++b) {
+                size_t bOff = off + b1Off + b * 9;
+                double freq = std::clamp(readU32LE(dec, bOff) / 10.0, 20.0, 20000.0);
+                double gain = std::clamp(readI16LE(dec, bOff + 4) / 100.0, -15.0, 15.0);
+                double q = std::clamp(readU16LE(dec, bOff + 6) / 1000.0, 0.3, 10.0);
+                std::string eqT = mapDM7FlagToEQType(dec[bOff + 8], b, numBands);
+                outFile << baseOsc << "/eq/" << (b + 1) << " " << eqT << " "
+                        << std::fixed << std::setprecision(1) << freq << " "
+                        << (gain >= 0 ? "+" : "") << std::fixed << std::setprecision(2) << gain << " "
+                        << std::fixed << std::setprecision(1) << q << "\n";
+            }
+        };
+
+        for (int i = 1; i <= 32; ++i) {
+            size_t off = kChannelStart + (i - 1) * kChannelStride;
+            std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
+            std::string base = "/ch/" + s.str();
+            outFile << base << "/config \"" << readFixedString(dec, off + kNameOffset, kNameMaxLen).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + kColorOffset, kColorMaxLen)) << " 1\n";
+            double gain = std::clamp(readI16LE(dec, off + kGainOffset) / 10.0, -12.0, 60.0);
+            outFile << base << "/preamp " << (gain >= 0 ? "+" : "") << std::fixed << std::setprecision(1) << gain << " "
+                    << ((dec[off + kPreampFlagsOffset] & 0x02) ? "ON" : "OFF") << " " << ((dec[off + kPreampFlagsOffset] & 0x01) ? "ON" : "OFF") << "\n";
+            double hpfFreq = std::clamp(readU32LE(dec, off + kHpfFreqOffset) / 10.0, 20.0, 400.0);
+            outFile << base << "/preamp/hpf " << (dec[off + kHpfOnOffset] ? "ON" : "OFF") << " " << std::fixed << std::setprecision(1) << hpfFreq << "\n";
+            exportEQ(base, off, kChEqOnOffset, kChEqBand1Offset, 4);
+
+            double gThr = std::clamp(readI32LE(dec, off + kGateThreshOffset) / 100.0, -80.0, 0.0);
+            double gRng = std::clamp(-readI32LE(dec, off + kGateRangeOffset) / 100.0, 3.0, 60.0);
+            outFile << base << "/gate " << (dec[off + kGateOnOffset] ? "ON" : "OFF") << " GATE " << gThr << " " << gRng << " 1.0 10.0 100.0 0\n";
+
+            double cThr = std::clamp(readI32LE(dec, off + kCompThreshOffset) / 100.0, -60.0, 0.0);
+            double cMg  = std::clamp(readI32LE(dec, off + kCompMakeupOffset) / 10.0, 0.0, 24.0);
+            outFile << base << "/dyn " << (dec[off + kCompOnOffset] ? "ON" : "OFF") << " COMP PEAK LOG " << cThr << " 3.0 1 " << cMg << " 10.0 10.0 100.0 POST 0 100 OFF\n";
+
+            for (int m = 0; m < 16; ++m) {
+                size_t sOff = off + kMixSend1Offset + m * kMixSendStride;
+                int16_t rawS = readI16LE(dec, sOff + 3);
+                double sDb = (rawS <= -30000) ? -100.0 : (rawS / 100.0);
+                std::ostringstream ms; ms << std::setw(2) << std::setfill('0') << (m + 1);
+                outFile << base << "/mix/" << ms.str() << " " << ((dec[sOff + 6] & 0x01) ? "ON" : "OFF") << " "
+                        << std::fixed << std::setprecision(4) << dbToM32Float(sDb) << " +0.0 " << (dec[sOff] ? "POST" : "PRE") << " 0\n";
+            }
+
+            int16_t rawF = readI16LE(dec, off + kChFaderOffset);
+            double fDb = (rawF <= -30000) ? -100.0 : (rawF / 100.0);
+            double pan = std::clamp(static_cast<int8_t>(dec[off + kPanOffset]) / 0.63, -100.0, 100.0);
+            outFile << base << "/mix " << ((dec[off + kChMuteOffset] & 0x01) ? "ON" : "OFF") << " "
+                    << std::fixed << std::setprecision(4) << dbToM32Float(fDb) << " ON " << (pan >= 0 ? "+" : "") << std::fixed << std::setprecision(1) << pan << " OFF 0.0000\n";
+            outFile << base << "/grp " << static_cast<int>(dec[off + kDcaMaskOffset]) << " " << static_cast<int>(dec[off + kMuteGrpMaskOffset] & 0x3F) << "\n";
+        }
+
+        for (int i = 1; i <= 8; ++i) {
+            size_t off = kChannelStart + (32 + i - 1) * kChannelStride;
+            std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
+            outFile << "/auxin/" << s.str() << "/config \"" << readFixedString(dec, off + kNameOffset, kNameMaxLen).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + kColorOffset, kColorMaxLen)) << " 1\n";
+        }
+        for (int i = 1; i <= 16; ++i) {
+            size_t off = kBusStart + (i - 1) * kBusStride;
+            std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
+            std::string base = "/bus/" + s.str();
+            outFile << base << "/config \"" << readFixedString(dec, off + kNameOffset, kNameMaxLen).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + kColorOffset, kColorMaxLen)) << " 1\n";
+            exportEQ(base, off, kBusEqOnOffset, kBusEqBand1Offset, 4);
+            int16_t rawF = readI16LE(dec, off + kBusFaderOffset);
+            double fDb = (rawF <= -30000) ? -100.0 : (rawF / 100.0);
+            outFile << base << "/mix " << ((dec[off + kBusMuteOffset] & 0x01) ? "ON" : "OFF") << " " << std::fixed << std::setprecision(4) << dbToM32Float(fDb) << " ON +0.0 OFF 0.0000\n";
+        }
+        for (int i = 1; i <= 6; ++i) {
+            size_t off = kMtxStart + (i - 1) * kMtxStride;
+            std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
+            std::string base = "/mtx/" + s.str();
+            outFile << base << "/config \"" << readFixedString(dec, off + kNameOffset, kNameMaxLen).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + kColorOffset, kColorMaxLen)) << " 1\n";
+            exportEQ(base, off, kBusEqOnOffset, kBusEqBand1Offset, 4);
+        }
+        for (int i = 1; i <= 8; ++i) {
+            size_t off = kDcaStart + (i - 1) * kDcaStride;
+            outFile << "/dca/" << i << "/config \"" << readFixedString(dec, off + kNameOffset, kNameMaxLen).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + kColorOffset, kColorMaxLen)) << " 1\n";
+        }
+        outFile << "/main/st/config \"" << readFixedString(dec, kMainStart + kNameOffset, kNameMaxLen).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, kMainStart + kColorOffset, kColorMaxLen)) << " 1\n";
+        exportEQ("/main/st", kMainStart, kBusEqOnOffset, kBusEqBand1Offset, 6);
+        outFile << "/main/m/config \"" << readFixedString(dec, kMainStart + 2 * kMainStride + kNameOffset, kNameMaxLen).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, kMainStart + 2 * kMainStride + kColorOffset, kColorMaxLen)) << " 1\n";
+
+        outFile.close();
+        return {true, ""};
+    } catch (const std::exception& e) {
+        return {false, e.what()};
+    }
 }
 
 inline bool convertDM7ToM32(const std::string& inputPath, const std::string& outputPath) {
-    std::ifstream inFile(inputPath, std::ios::binary);
-    if (!inFile.is_open()) return false;
-    std::vector<uint8_t> fileData((std::istreambuf_iterator<char>(inFile)), std::istreambuf_iterator<char>());
-    inFile.close();
-
-    std::vector<uint8_t> dec;
-    bool foundCurrent = false;
-    for (size_t pos = 0; pos + 2 < fileData.size(); ++pos) {
-        if (fileData[pos] == 0x78 && (fileData[pos+1] == 0x9c || fileData[pos+1] == 0xda || fileData[pos+1] == 0x01)) {
-            size_t compRead = 0;
-            if (decompressZlibAt(fileData, pos, dec, compRead) && dec.size() == 402756) { foundCurrent = true; break; }
-        }
-    }
-    if (!foundCurrent) return false;
-
-    std::ofstream outFile(outputPath);
-    if (!outFile.is_open()) return false;
-    outFile << "#2.7# \"Converted_From_DM7\" 0 0 0 0 1\n";
-
-    auto exportEQ = [&](const std::string& baseOsc, size_t off, size_t onOff, size_t b1Off, int numBands) {
-        outFile << baseOsc << "/eq " << (dec[off + onOff] ? "ON" : "OFF") << "\n";
-        for (int b = 0; b < numBands; ++b) {
-            size_t bOff = off + b1Off + b * 9;
-            double freq = std::clamp(readU32LE(dec, bOff) / 10.0, 20.0, 20000.0);
-            double gain = std::clamp(readI16LE(dec, bOff + 4) / 100.0, -15.0, 15.0);
-            double q = std::clamp(readU16LE(dec, bOff + 6) / 1000.0, 0.3, 10.0);
-            std::string eqT = mapDM7FlagToEQType(dec[bOff + 8], b, numBands);
-            outFile << baseOsc << "/eq/" << (b + 1) << " " << eqT << " "
-                    << std::fixed << std::setprecision(1) << freq << " "
-                    << (gain >= 0 ? "+" : "") << std::fixed << std::setprecision(2) << gain << " "
-                    << std::fixed << std::setprecision(1) << q << "\n";
-        }
-    };
-
-    for (int i = 1; i <= 32; ++i) {
-        size_t off = 23070 + (i - 1) * 1785;
-        std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
-        std::string base = "/ch/" + s.str();
-        outFile << base << "/config \"" << readFixedString(dec, off, 64).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + 64, 8)) << " 1\n";
-        double gain = std::clamp(readI16LE(dec, off + 102) / 10.0, -12.0, 60.0);
-        outFile << base << "/preamp " << (gain >= 0 ? "+" : "") << std::fixed << std::setprecision(1) << gain << " "
-                << ((dec[off + 101] & 0x02) ? "ON" : "OFF") << " " << ((dec[off + 101] & 0x01) ? "ON" : "OFF") << "\n";
-        double hpfFreq = std::clamp(readU32LE(dec, off + 125) / 10.0, 20.0, 400.0);
-        outFile << base << "/preamp/hpf " << (dec[off + 124] ? "ON" : "OFF") << " " << std::fixed << std::setprecision(1) << hpfFreq << "\n";
-        exportEQ(base, off, 174, 190, 4);
-
-        double gThr = std::clamp(readI32LE(dec, off + 487) / 100.0, -80.0, 0.0);
-        double gRng = std::clamp(-readI32LE(dec, off + 495) / 100.0, 3.0, 60.0);
-        outFile << base << "/gate " << (dec[off + 469] ? "ON" : "OFF") << " GATE " << gThr << " " << gRng << " 1.0 10.0 100.0 0\n";
-
-        double cThr = std::clamp(readI32LE(dec, off + 909) / 100.0, -60.0, 0.0);
-        double cMg  = std::clamp(readI32LE(dec, off + 925) / 10.0, 0.0, 24.0);
-        outFile << base << "/dyn " << (dec[off + 891] ? "ON" : "OFF") << " COMP PEAK LOG " << cThr << " 3.0 1 " << cMg << " 10.0 10.0 100.0 POST 0 100 OFF\n";
-
-        for (int m = 0; m < 16; ++m) {
-            size_t sOff = off + 1316 + m * 7;
-            int16_t rawS = readI16LE(dec, sOff + 3);
-            double sDb = (rawS <= -30000) ? -100.0 : (rawS / 100.0);
-            std::ostringstream ms; ms << std::setw(2) << std::setfill('0') << (m + 1);
-            outFile << base << "/mix/" << ms.str() << " " << ((dec[sOff + 6] & 0x01) ? "ON" : "OFF") << " "
-                    << std::fixed << std::setprecision(4) << dbToM32Float(sDb) << " +0.0 " << (dec[sOff] ? "POST" : "PRE") << " 0\n";
-        }
-
-        int16_t rawF = readI16LE(dec, off + 1768);
-        double fDb = (rawF <= -30000) ? -100.0 : (rawF / 100.0);
-        double pan = std::clamp(static_cast<int8_t>(dec[off + 1746]) / 0.63, -100.0, 100.0);
-        outFile << base << "/mix " << ((dec[off + 1766] & 0x01) ? "ON" : "OFF") << " "
-                << std::fixed << std::setprecision(4) << dbToM32Float(fDb) << " ON " << (pan >= 0 ? "+" : "") << std::fixed << std::setprecision(1) << pan << " OFF 0.0000\n";
-        outFile << base << "/grp " << static_cast<int>(dec[off + 1752]) << " " << static_cast<int>(dec[off + 1755] & 0x3F) << "\n";
-    }
-
-    for (int i = 1; i <= 8; ++i) {
-        size_t off = 23070 + (32 + i - 1) * 1785;
-        std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
-        outFile << "/auxin/" << s.str() << "/config \"" << readFixedString(dec, off, 64).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + 64, 8)) << " 1\n";
-    }
-    for (int i = 1; i <= 16; ++i) {
-        size_t off = 237271 + (i - 1) * 647;
-        std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
-        std::string base = "/bus/" + s.str();
-        outFile << base << "/config \"" << readFixedString(dec, off, 64).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + 64, 8)) << " 1\n";
-        exportEQ(base, off, 127, 143, 4);
-        int16_t rawF = readI16LE(dec, off + 611);
-        double fDb = (rawF <= -30000) ? -100.0 : (rawF / 100.0);
-        outFile << base << "/mix " << ((dec[off + 610] & 0x01) ? "ON" : "OFF") << " " << std::fixed << std::setprecision(4) << dbToM32Float(fDb) << " ON +0.0 OFF 0.0000\n";
-    }
-    for (int i = 1; i <= 6; ++i) {
-        size_t off = 268319 + (i - 1) * 518;
-        std::ostringstream s; s << std::setw(2) << std::setfill('0') << i;
-        std::string base = "/mtx/" + s.str();
-        outFile << base << "/config \"" << readFixedString(dec, off, 64).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + 64, 8)) << " 1\n";
-        exportEQ(base, off, 127, 143, 4);
-    }
-    for (int i = 1; i <= 8; ++i) {
-        size_t off = 277505 + (i - 1) * 88;
-        outFile << "/dca/" << i << "/config \"" << readFixedString(dec, off, 64).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, off + 64, 8)) << " 1\n";
-    }
-    outFile << "/main/st/config \"" << readFixedString(dec, 274533, 64).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, 274533 + 64, 8)) << " 1\n";
-    exportEQ("/main/st", 274533, 127, 143, 6);
-    outFile << "/main/m/config \"" << readFixedString(dec, 274533 + 2 * 743, 64).substr(0, 12) << "\" 1 " << mapYamahaColorToM32(readFixedString(dec, 274533 + 2 * 743 + 64, 8)) << " 1\n";
-
-    outFile.close();
-    return true;
+    return convertDM7ToM32Ex(inputPath, outputPath).success;
 }

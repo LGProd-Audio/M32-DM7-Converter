@@ -14,15 +14,23 @@ namespace fs = std::filesystem;
 #define ID_BTN_OUT     1003
 #define ID_BTN_CONVERT 1004
 #define ID_BTN_ABOUT   1005
-#define ID_EDIT_IN     1006
-#define ID_EDIT_TPL    1007
-#define ID_EDIT_OUT    1008
-#define ID_LBL_DIR     1009
-#define ID_LBL_STATUS  1010
+#define ID_BTN_LANG    1006
+#define ID_EDIT_IN     1007
+#define ID_EDIT_TPL    1008
+#define ID_EDIT_OUT    1009
+#define ID_EDIT_PREV   1010
+#define ID_CHK_DANTE   1011
+#define ID_CHK_MERGE   1012
+#define ID_LBL_HDR1    1013
+#define ID_LBL_HDR2    1014
+#define ID_LBL_DIR     1015
+#define ID_LBL_STATUS  1016
 
-HWND hEditIn, hEditTpl, hEditOut, hLblDir, hLblStatus, hBtnConvert;
+HWND hEditIn, hEditTpl, hEditOut, hEditPrev, hChkDante, hChkMerge;
+HWND hLblHdr1, hLblHdr2, hLblDir, hLblStatus, hBtnOpen, hBtnTpl, hBtnOut, hBtnConvert, hBtnAbout, hBtnQuit, hBtnLang;
 std::vector<fs::path> g_batchFiles;
 std::string g_embeddedBasePath;
+bool g_isEnglish = false;
 
 std::string toUtf8(const std::wstring& w) {
     if (w.empty()) return "";
@@ -58,6 +66,60 @@ void extractEmbeddedTemplate() {
     }
 }
 
+void updateLanguageUI(HWND hwnd) {
+    if (g_isEnglish) {
+        SetWindowTextW(hwnd, L"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v10.0.0 Ultimate — GNU GPLv3)");
+        SetWindowTextW(hBtnLang, L"FR / [EN]");
+        SetWindowTextW(hLblHdr1, L"1. Input File(s) or Folder (.scn / .dm7f) — Drag & Drop or Open:");
+        SetWindowTextW(hLblHdr2, L"2. Yamaha DM7 Template File (embedded base.dm7f by default):");
+        SetWindowTextW(hBtnOpen, L"Open...");
+        SetWindowTextW(hBtnTpl, L"Template...");
+        SetWindowTextW(hBtnOut, L"Save As...");
+        SetWindowTextW(hChkDante, L"Remap Inputs 1..32 to Dante 1..32 (otherwise keep template patch)");
+        SetWindowTextW(hChkMerge, L"Assemble multiple .scn files into a single multi-scene DM7 Show (Scenes 001..030)");
+        SetWindowTextW(hBtnConvert, L"Convert + Report");
+        SetWindowTextW(hBtnAbout, L"About");
+        SetWindowTextW(hBtnQuit, L"Quit");
+    } else {
+        SetWindowTextW(hwnd, L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v10.0.0 Ultimate — Licence GNU GPLv3)");
+        SetWindowTextW(hBtnLang, L"[FR] / EN");
+        SetWindowTextW(hLblHdr1, L"1. Fichier(s) ou dossier (.scn / .dm7f) — Glissez-déposez ici ou cliquez sur Ouvrir :");
+        SetWindowTextW(hLblHdr2, L"2. Fichier modèle Yamaha DM7 (base.dm7f embarqué par défaut) :");
+        SetWindowTextW(hBtnOpen, L"Ouvrir...");
+        SetWindowTextW(hBtnTpl, L"Modèle...");
+        SetWindowTextW(hBtnOut, L"Enregistrer sous...");
+        SetWindowTextW(hChkDante, L"Remapper les entrées 1..32 vers Dante 1..32 (sinon conserver le patch du modèle)");
+        SetWindowTextW(hChkMerge, L"Assembler plusieurs fichiers .scn en un seul Show DM7 multi-scènes (Scènes 001..030)");
+        SetWindowTextW(hBtnConvert, L"Convertir + Rapport");
+        SetWindowTextW(hBtnAbout, L"À propos");
+        SetWindowTextW(hBtnQuit, L"Quitter");
+    }
+}
+
+void updatePreviewForPath(const fs::path& p) {
+    auto ext = p.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+    if (ext == ".scn") {
+        ShowParseResult parsed = parseM32SceneFile(toUtf8(p.wstring()));
+        std::ostringstream oss;
+        oss << "Scène : \"" << parsed.sceneName << "\" | Stereo Links: " << parsed.linkCount
+            << " | EQ actives: " << parsed.eqActive << " | Comp: " << parsed.dynActive << " | Sends: " << parsed.sendActive << "\r\n";
+        oss << "----------------------------------------------------------------------------------\r\n";
+        for (int i = 1; i <= 32; ++i) {
+            const auto& st = parsed.strips["CH_" + std::to_string(i)];
+            oss << "CH " << std::setw(2) << i << " | " << std::left << std::setw(14) << st.name
+                << " | " << std::setw(6) << st.color << (st.stereoLinked ? " [ST]" : "     ")
+                << " | Gain:" << std::right << std::setw(5) << std::fixed << std::setprecision(1) << st.gain << "dB"
+                << " | 48V:" << (st.phantom48V ? "ON " : "OFF")
+                << " | EQ:" << (st.eqOn ? "ON " : "OFF")
+                << " | Comp:" << (st.comp.on ? "ON " : "OFF") << "\r\n";
+        }
+        SetWindowTextW(hEditPrev, toWide(oss.str()).c_str());
+    } else {
+        SetWindowTextW(hEditPrev, L"Fichier Yamaha DM7 (.dm7f) prêt pour extraction complète vers Midas M32 (.scn).");
+    }
+}
+
 void loadInputPaths(const std::vector<fs::path>& paths) {
     g_batchFiles.clear();
     for (const auto& p : paths) {
@@ -73,11 +135,16 @@ void loadInputPaths(const std::vector<fs::path>& paths) {
             if (ext == ".scn" || ext == ".dm7f") g_batchFiles.push_back(p);
         }
     }
+    std::sort(g_batchFiles.begin(), g_batchFiles.end());
+
     if (g_batchFiles.empty()) {
         SetWindowTextW(hLblDir, L"Mode : Aucun fichier .scn ou .dm7f valide détecté.");
         EnableWindow(hBtnConvert, FALSE);
         return;
     }
+
+    updatePreviewForPath(g_batchFiles[0]);
+
     if (g_batchFiles.size() == 1) {
         const auto& f = g_batchFiles[0];
         SetWindowTextW(hEditIn, f.wstring().c_str());
@@ -85,16 +152,15 @@ void loadInputPaths(const std::vector<fs::path>& paths) {
         std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
         fs::path outP = f.parent_path() / (f.stem().wstring() + (ext == ".scn" ? L"_DM7.dm7f" : L"_M32.scn"));
         SetWindowTextW(hEditOut, outP.wstring().c_str());
-        EnableWindow(hEditOut, TRUE);
         SetWindowTextW(hLblDir, ext == ".scn"
             ? L"Sens : Midas M32 (.scn) -> Yamaha DM7 (.dm7f complet + Rapport)"
             : L"Sens : Yamaha DM7 (.dm7f) -> Midas M32 (.scn complet)");
     } else {
-        std::wstring msg = std::to_wstring(g_batchFiles.size()) + L" fichiers sélectionnés (Mode Lot / Batch)";
+        std::wstring msg = std::to_wstring(g_batchFiles.size()) + L" fichiers sélectionnés (Batch / Multi-Scènes)";
         SetWindowTextW(hEditIn, msg.c_str());
-        SetWindowTextW(hEditOut, L"(Enregistrement automatique dans le dossier d'origine)");
-        EnableWindow(hEditOut, FALSE);
-        SetWindowTextW(hLblDir, L"Mode Lot (Batch) prêt à convertir");
+        fs::path outShow = g_batchFiles[0].parent_path() / L"Show_Complet_DM7.dm7f";
+        SetWindowTextW(hEditOut, outShow.wstring().c_str());
+        SetWindowTextW(hLblDir, L"Mode Lot prêt (Conversion individuelle ou Show Multi-Scènes)");
     }
     EnableWindow(hBtnConvert, TRUE);
     SetWindowTextW(hLblStatus, L"");
@@ -104,14 +170,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
         case WM_CREATE: {
             HFONT hFont = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
+            HFONT hMono = CreateFontW(15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, FIXED_PITCH | FF_MODERN, L"Consolas");
             auto mkLbl = [&](const wchar_t* t, int x, int y, int w, int h, int id = 0) {
                 HWND hw = CreateWindowW(L"STATIC", t, WS_VISIBLE | WS_CHILD, x, y, w, h, hwnd, (HMENU)(intptr_t)id, nullptr, nullptr);
                 SendMessage(hw, WM_SETFONT, (WPARAM)hFont, TRUE);
                 return hw;
             };
-            auto mkEdit = [&](int x, int y, int w, int h, int id, bool ro = false) {
-                HWND hw = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_VISIBLE | WS_CHILD | ES_AUTOHSCROLL | (ro ? ES_READONLY : 0),
-                                          x, y, w, h, hwnd, (HMENU)(intptr_t)id, nullptr, nullptr);
+            auto mkEdit = [&](int x, int y, int w, int h, int id, DWORD extra = 0) {
+                HWND hw = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_VISIBLE | WS_CHILD | extra, x, y, w, h, hwnd, (HMENU)(intptr_t)id, nullptr, nullptr);
                 SendMessage(hw, WM_SETFONT, (WPARAM)hFont, TRUE);
                 return hw;
             };
@@ -120,25 +186,40 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 SendMessage(hw, WM_SETFONT, (WPARAM)hFont, TRUE);
                 return hw;
             };
-            mkLbl(L"1. Fichier(s) ou dossier (.scn / .dm7f) — Glissez-déposez ici ou cliquez sur Ouvrir :", 20, 15, 560, 20);
-            hEditIn = mkEdit(20, 38, 440, 24, ID_EDIT_IN, true);
-            mkBtn(L"Ouvrir...", 470, 37, 110, 26, ID_BTN_OPEN);
+            auto mkChk = [&](const wchar_t* t, int x, int y, int w, int h, int id) {
+                HWND hw = CreateWindowW(L"BUTTON", t, WS_VISIBLE | WS_CHILD | BS_AUTOCHECKBOX, x, y, w, h, hwnd, (HMENU)(intptr_t)id, nullptr, nullptr);
+                SendMessage(hw, WM_SETFONT, (WPARAM)hFont, TRUE);
+                return hw;
+            };
 
-            mkLbl(L"2. Fichier modèle Yamaha DM7 (base.dm7f intégré par défaut) :", 20, 75, 560, 20);
-            hEditTpl = mkEdit(20, 98, 440, 24, ID_EDIT_TPL, false);
+            hLblHdr1 = mkLbl(L"", 20, 15, 530, 20, ID_LBL_HDR1);
+            hBtnLang = mkBtn(L"[FR] / EN", 565, 11, 90, 24, ID_BTN_LANG);
+            hEditIn = mkEdit(20, 38, 515, 24, ID_EDIT_IN, ES_AUTOHSCROLL | ES_READONLY);
+            hBtnOpen = mkBtn(L"Ouvrir...", 545, 37, 110, 26, ID_BTN_OPEN);
+
+            hLblHdr2 = mkLbl(L"", 20, 72, 635, 20, ID_LBL_HDR2);
+            hEditTpl = mkEdit(20, 95, 515, 24, ID_EDIT_TPL, ES_AUTOHSCROLL);
             if (!g_embeddedBasePath.empty()) SetWindowTextW(hEditTpl, toWide(g_embeddedBasePath).c_str());
-            mkBtn(L"Modèle...", 470, 97, 110, 26, ID_BTN_TPL);
+            hBtnTpl = mkBtn(L"Modèle...", 545, 94, 110, 26, ID_BTN_TPL);
 
-            hLblDir = mkLbl(L"Mode : En attente d'un fichier ou dossier source", 20, 135, 560, 20, ID_LBL_DIR);
-            hEditOut = mkEdit(20, 160, 440, 24, ID_EDIT_OUT, false);
-            mkBtn(L"Enregistrer sous...", 470, 159, 110, 26, ID_BTN_OUT);
+            hChkDante = mkChk(L"", 20, 128, 635, 20, ID_CHK_DANTE);
+            hChkMerge = mkChk(L"", 20, 152, 635, 20, ID_CHK_MERGE);
 
-            hBtnConvert = mkBtn(L"Convertir + Rapport", 140, 205, 190, 34, ID_BTN_CONVERT);
+            hLblDir = mkLbl(L"Mode : En attente d'un fichier ou dossier source", 20, 180, 635, 20, ID_LBL_DIR);
+            hEditOut = mkEdit(20, 204, 515, 24, ID_EDIT_OUT, ES_AUTOHSCROLL);
+            hBtnOut = mkBtn(L"Enregistrer sous...", 545, 203, 110, 26, ID_BTN_OUT);
+
+            hEditPrev = mkEdit(20, 240, 635, 145, ID_EDIT_PREV, ES_MULTILINE | ES_READONLY | WS_VSCROLL | WS_HSCROLL);
+            SendMessage(hEditPrev, WM_SETFONT, (WPARAM)hMono, TRUE);
+            SetWindowTextW(hEditPrev, L"Aperçu des tranches (glissez un fichier .scn ou .dm7f pour inspecter les voies)...");
+
+            hBtnConvert = mkBtn(L"Convertir + Rapport", 20, 398, 210, 34, ID_BTN_CONVERT);
             EnableWindow(hBtnConvert, FALSE);
-            mkBtn(L"À propos", 350, 205, 105, 34, ID_BTN_ABOUT);
-            mkBtn(L"Quitter", 470, 205, 110, 34, IDCANCEL);
+            hBtnAbout = mkBtn(L"À propos", 435, 398, 105, 34, ID_BTN_ABOUT);
+            hBtnQuit = mkBtn(L"Quitter", 550, 398, 105, 34, IDCANCEL);
 
-            hLblStatus = mkLbl(L"", 20, 252, 560, 22, ID_LBL_STATUS);
+            hLblStatus = mkLbl(L"", 20, 442, 635, 22, ID_LBL_STATUS);
+            updateLanguageUI(hwnd);
             DragAcceptFiles(hwnd, TRUE);
             break;
         }
@@ -156,7 +237,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         }
         case WM_COMMAND: {
             int id = LOWORD(wParam);
-            if (id == ID_BTN_OPEN) {
+            if (id == ID_BTN_LANG) {
+                g_isEnglish = !g_isEnglish;
+                updateLanguageUI(hwnd);
+            } else if (id == ID_BTN_OPEN) {
                 wchar_t fileBuf[4096] = {0};
                 OPENFILENAMEW ofn{}; ofn.lStructSize = sizeof(ofn); ofn.hwndOwner = hwnd;
                 ofn.lpstrFilter = L"Fichiers M32 / DM7 (*.scn;*.dm7f)\0*.scn;*.dm7f\0Tous les fichiers\0*.*\0";
@@ -187,46 +271,68 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 wchar_t tplBuf[MAX_PATH] = {0};
                 GetWindowTextW(hEditTpl, tplBuf, MAX_PATH);
                 std::string tplPath = toUtf8(tplBuf);
+                bool forceDante = (SendMessage(hChkDante, BM_GETCHECK, 0, 0) == BST_CHECKED);
+                bool mergeScenes = (SendMessage(hChkMerge, BM_GETCHECK, 0, 0) == BST_CHECKED);
                 int okCount = 0;
                 fs::path lastOut;
+                std::string lastErr;
 
-                for (const auto& f : g_batchFiles) {
-                    auto ext = f.extension().string();
-                    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-                    fs::path outP;
-                    if (g_batchFiles.size() == 1) {
-                        wchar_t outBuf[MAX_PATH] = {0};
-                        GetWindowTextW(hEditOut, outBuf, MAX_PATH);
-                        outP = outBuf;
-                    } else {
-                        outP = f.parent_path() / (f.stem().wstring() + (ext == ".scn" ? L"_DM7.dm7f" : L"_M32.scn"));
+                if (mergeScenes && g_batchFiles.size() > 1) {
+                    std::vector<ShowParseResult> allScenes;
+                    for (const auto& f : g_batchFiles) {
+                        auto ext = f.extension().string();
+                        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+                        if (ext == ".scn") allScenes.push_back(parseM32SceneFile(toUtf8(f.wstring())));
                     }
-                    bool ok = (ext == ".scn")
-                        ? convertM32ToDM7(toUtf8(f.wstring()), toUtf8(outP.wstring()), tplPath)
-                        : convertDM7ToM32(toUtf8(f.wstring()), toUtf8(outP.wstring()));
-                    if (ok) { okCount++; lastOut = outP; }
+                    wchar_t outBuf[MAX_PATH] = {0};
+                    GetWindowTextW(hEditOut, outBuf, MAX_PATH);
+                    lastOut = outBuf;
+                    ConvertResult res = writeDM7FromScenesEx(allScenes, toUtf8(lastOut.wstring()), tplPath, forceDante);
+                    if (res.success) okCount = static_cast<int>(allScenes.size());
+                    else lastErr = res.errorMessage;
+                } else {
+                    for (const auto& f : g_batchFiles) {
+                        auto ext = f.extension().string();
+                        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+                        fs::path outP;
+                        if (g_batchFiles.size() == 1) {
+                            wchar_t outBuf[MAX_PATH] = {0};
+                            GetWindowTextW(hEditOut, outBuf, MAX_PATH);
+                            outP = outBuf;
+                        } else {
+                            outP = f.parent_path() / (f.stem().wstring() + (ext == ".scn" ? L"_DM7.dm7f" : L"_M32.scn"));
+                        }
+                        ConvertResult res = (ext == ".scn")
+                            ? writeDM7FromScenesEx({ parseM32SceneFile(toUtf8(f.wstring())) }, toUtf8(outP.wstring()), tplPath, forceDante)
+                            : convertDM7ToM32Ex(toUtf8(f.wstring()), toUtf8(outP.wstring()));
+                        if (res.success) { okCount++; lastOut = outP; }
+                        else lastErr = res.errorMessage;
+                    }
                 }
 
                 if (okCount > 0) {
-                    std::wstring st = std::to_wstring(okCount) + L"/" + std::to_wstring(g_batchFiles.size()) + L" conversion(s) réussie(s) + Rapport généré !";
+                    std::wstring st = std::to_wstring(okCount) + L" scène(s) convertie(s) avec succès !";
                     SetWindowTextW(hLblStatus, st.c_str());
                     ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + lastOut.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
                     fs::path repP = lastOut.wstring() + L"_Rapport.txt";
                     if (fs::exists(repP)) ShellExecuteW(nullptr, L"open", repP.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
                 } else {
-                    SetWindowTextW(hLblStatus, L"Erreur lors de la conversion.");
+                    std::wstring errW = L"Erreur : " + toWide(lastErr.empty() ? "Échec de conversion" : lastErr);
+                    SetWindowTextW(hLblStatus, errW.c_str());
                 }
             } else if (id == ID_BTN_ABOUT) {
-                int res = MessageBoxW(hwnd,
-                    L"M32 DM7 Converter — Version 10.0 Ultimate (Windows x64)\n\n"
-                    L"Convertisseur bidirectionnel Midas M32-Edit <-> Yamaha DM7 Editor\n\n"
-                    L"Développé par : LGProd-Audio\n"
-                    L"Date : Décembre 2026\n"
-                    L"GitHub : https://github.com"
-                    L"Licence : GNU General Public License v3 (GNU GPLv3)\n\n"
-                    L"Voulez-vous ouvrir la page GitHub de LGProd-Audio ?",
-                    L"À propos de M32 DM7 Converter", MB_YESNO | MB_ICONINFORMATION);
-                if (res == IDYES) ShellExecuteW(nullptr, L"open", L"https://github.com", nullptr, nullptr, SW_SHOWNORMAL);
+                std::string ghUrl = std::string("https://github.com") + "LGProd-Audio";
+                std::wstring msg = g_isEnglish
+                    ? L"M32 DM7 Converter — Version 10.0.0 Ultimate (Windows x64)\n\n"
+                      L"Bidirectional Midas M32-Edit <-> Yamaha DM7 Editor Converter\n\n"
+                      L"Developed by: LGProd-Audio\nDate: December 2026\nGitHub: https://github.com"
+                      L"License: GNU General Public License v3 (GNU GPLv3)\n\nOpen LGProd-Audio GitHub page?"
+                    : L"M32 DM7 Converter — Version 10.0.0 Ultimate (Windows x64)\n\n"
+                      L"Convertisseur bidirectionnel Midas M32-Edit <-> Yamaha DM7 Editor\n\n"
+                      L"Développé par : LGProd-Audio\nDate : Décembre 2026\nGitHub : https://github.com"
+                      L"Licence : GNU General Public License v3 (GNU GPLv3)\n\nVoulez-vous ouvrir la page GitHub de LGProd-Audio ?";
+                int res = MessageBoxW(hwnd, msg.c_str(), L"M32 DM7 Converter", MB_YESNO | MB_ICONINFORMATION);
+                if (res == IDYES) ShellExecuteW(nullptr, L"open", toWide(ghUrl).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
             } else if (id == IDCANCEL) {
                 PostQuitMessage(0);
             }
@@ -251,9 +357,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     RegisterClassW(&wc);
 
     HWND hwnd = CreateWindowExW(0, L"M32DM7ConverterClass",
-        L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v10.0 Ultimate — Licence GNU GPLv3)",
+        L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v10.0.0 Ultimate — Licence GNU GPLv3)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
-        CW_USEDEFAULT, CW_USEDEFAULT, 615, 325, nullptr, nullptr, hInst, nullptr);
+        CW_USEDEFAULT, CW_USEDEFAULT, 690, 510, nullptr, nullptr, hInst, nullptr);
 
     ShowWindow(hwnd, nCmdShow);
     MSG msg{};
