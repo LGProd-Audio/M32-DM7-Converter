@@ -746,6 +746,7 @@ inline ConvertResult writeDM7FromScenesEx(const std::vector<ShowParseResult>& sc
             logFile.close();
         }
 
+        const auto& s0 = scenes[0];
         // Generation de la Fiche de Patch Stage imprimable (_PatchList.html) et tableur (_PatchList.csv)
         auto colorToCssHex = [](const std::string& c) -> std::string {
             if (c == "Red")    return "#e74c3c";
