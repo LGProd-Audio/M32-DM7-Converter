@@ -1,4 +1,4 @@
-# M32 DM7 Converter — v8.0 Gold (macOS Universal Binary)
+# M32 DM7 Converter — v9.0 Gold (macOS Universal Binary)
 
 🇫🇷 **Français** | 🇬🇧 **English** below
 
@@ -10,8 +10,8 @@
 
 ### 📦 Téléchargement & Installation
 Rendez-vous dans la section **[Releases](https://github.com)** pour télécharger :
-- **`M32DM7Converter_v8.0_macOS.pkg`** : Installateur natif macOS (installe automatiquement l'application dans `/Applications`).
-- **`M32DM7Converter_v8.0_macOS.zip`** : Archive portable prête à l'emploi.
+- **`M32DM7Converter_v9.0_macOS.pkg`** : Installateur natif macOS (installe automatiquement l'application dans `/Applications`).
+- **`M32DM7Converter_v9.0_macOS.zip`** : Archive portable prête à l'emploi.
 
 > **Note macOS (Gatekeeper) :** L'application étant signée en ad-hoc open source, lors de la première ouverture, faites un **clic droit > Ouvrir** sur `M32DM7Converter.app` (ou autorisez-la dans *Réglages Système > Confidentialité et sécurité*).
 
@@ -38,8 +38,8 @@ open M32DM7Converter.app
 
 ### 📦 Download & Installation
 Go to the **[Releases](https://github.com)** section to download:
-- **`M32DM7Converter_v8.0_macOS.pkg`**: Native macOS installer (automatically installs the app into `/Applications`).
-- **`M32DM7Converter_v8.0_macOS.zip`**: Portable archive ready to run.
+- **`M32DM7Converter_v9.0_macOS.pkg`**: Native macOS installer (automatically installs the app into `/Applications`).
+- **`M32DM7Converter_v9.0_macOS.zip`**: Portable archive ready to run.
 
 > **macOS Gatekeeper Note:** As this open-source app uses an ad-hoc signature, **Right-click > Open** on first launch (or allow it under *System Settings > Privacy & Security*).
 

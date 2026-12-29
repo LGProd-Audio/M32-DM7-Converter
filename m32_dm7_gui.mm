@@ -689,7 +689,7 @@ bool convertDM7ToM32(const std::string& inputPath, const std::string& outputPath
 
 - (void)showAboutPanel:(id)sender {
     NSAlert *alert = [[NSAlert alloc] init];
-    alert.messageText = @"M32 DM7 Converter — Version 8.0 Gold";
+    alert.messageText = @"M32 DM7 Converter — Version 9.0 Master";
     alert.informativeText = @"Convertisseur bidirectionnel Midas M32-Edit <-> Yamaha DM7 Editor\n\n"
                             @"Développé par : LGProd-Audio\n"
                             @"Date : Décembre 2026\n"
@@ -725,7 +725,7 @@ bool convertDM7ToM32(const std::string& inputPath, const std::string& outputPath
                                               styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable)
                                                 backing:NSBackingStoreBuffered
                                                   defer:NO];
-    [self.window setTitle:@"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v8.0 Gold — Licence GNU GPLv3)"];
+    [self.window setTitle:@"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v9.0 Master — Licence GNU GPLv3)"];
     [self.window center];
 
     DropZoneView *dv = [[DropZoneView alloc] initWithFrame:frame];
@@ -919,7 +919,13 @@ bool convertDM7ToM32(const std::string& inputPath, const std::string& outputPath
     if (okCount > 0) {
         self.statusLabel.stringValue = [NSString stringWithFormat:@"%d/%lu conversion(s) reussie(s) + Rapport genere !", okCount, (unsigned long)self.batchURLs.count];
         self.statusLabel.textColor = [NSColor systemGreenColor];
-        if (lastOutURL) [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[lastOutURL]];
+        if (lastOutURL) {
+            [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:@[lastOutURL]];
+            NSString *repPath = [lastOutURL.path stringByAppendingString:@"_Rapport.txt"];
+            if ([[NSFileManager defaultManager] fileExistsAtPath:repPath]) {
+                [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:repPath]];
+            }
+        }
     } else {
         self.statusLabel.stringValue = @"Erreur lors de la conversion.";
         self.statusLabel.textColor = [NSColor systemRedColor];
