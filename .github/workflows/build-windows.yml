@@ -21,22 +21,18 @@ jobs:
         with:
           arch: x64
 
-      - name: Install static zlib via vcpkg
+      - name: Download zlib source
         run: |
-          vcpkg install zlib:x64-windows-static
+          git clone --depth 1 --branch v1.3.1 https://github.com zlib_src
 
-      - name: Compile Windows Resources and Executable
+      - name: Compile Windows Resources and Executable (Static)
         run: |
-          $incDir = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\include"
-          $libDir = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\lib"
-          $zlibName = if (Test-Path "$libDir\zlibstatic.lib") { "zlibstatic.lib" } else { "zlib.lib" }
-          Write-Host "Linking with $zlibName from $libDir"
           rc /fo m32_dm7_win.res m32_dm7_win.rc
-          cl /std:c++17 /O2 /EHsc /MT /utf-8 /I"$incDir" `
-             m32_dm7_win.cpp m32_dm7_win.res `
+          cl /O2 /MT /c /Izlib_src zlib_src/*.c
+          cl /std:c++17 /O2 /EHsc /MT /utf-8 /Izlib_src `
+             m32_dm7_win.cpp *.obj m32_dm7_win.res `
              /link /SUBSYSTEM:WINDOWS `
-             /LIBPATH:"$libDir" `
-             $zlibName user32.lib gdi32.lib comdlg32.lib shell32.lib `
+             user32.lib gdi32.lib comdlg32.lib shell32.lib `
              /OUT:M32DM7Converter_v9.0_Windows_x64.exe
 
       - name: Package Windows ZIP
