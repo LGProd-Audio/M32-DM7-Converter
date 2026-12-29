@@ -21,11 +21,12 @@ jobs:
         with:
           arch: x64
 
-      - name: Download official zlib 1.3.1 source
+      - name: Download and extract current zlib source
         run: |
-          Invoke-WebRequest -Uri "https://zlib.net" -OutFile "zlib.zip"
-          Expand-Archive -Path "zlib.zip" -DestinationPath "."
-          Rename-Item -Path "zlib-1.3.1" -NewName "zlib_src"
+          $url = "https://zlib.net" + "current/zlib.tar.gz"
+          curl.exe -L "$url" -o zlib.tar.gz
+          mkdir zlib_src
+          tar -xzf zlib.tar.gz -C zlib_src --strip-components=1
 
       - name: Compile Windows Resources and Executable (Static)
         run: |
