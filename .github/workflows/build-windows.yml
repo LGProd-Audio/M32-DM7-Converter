@@ -1,4 +1,4 @@
-name: Build Cross-Platform (Windows VS 2026 & macOS Universal)
+name: Build Windows x64 (Visual Studio 2026)
 
 on:
   push:
@@ -27,12 +27,16 @@ jobs:
 
       - name: Compile Windows Resources and Executable
         run: |
+          $incDir = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\include"
+          $libDir = "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\lib"
+          $zlibName = if (Test-Path "$libDir\zlibstatic.lib") { "zlibstatic.lib" } else { "zlib.lib" }
+          Write-Host "Linking with $zlibName from $libDir"
           rc /fo m32_dm7_win.res m32_dm7_win.rc
-          cl /std:c++17 /O2 /EHsc /MT /utf-8 /I"$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\include" `
+          cl /std:c++17 /O2 /EHsc /MT /utf-8 /I"$incDir" `
              m32_dm7_win.cpp m32_dm7_win.res `
              /link /SUBSYSTEM:WINDOWS `
-             /LIBPATH:"$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows-static\lib" `
-             zlib.lib user32.lib gdi32.lib comdlg32.lib shell32.lib `
+             /LIBPATH:"$libDir" `
+             $zlibName user32.lib gdi32.lib comdlg32.lib shell32.lib `
              /OUT:M32DM7Converter_v9.0_Windows_x64.exe
 
       - name: Package Windows ZIP
@@ -54,37 +58,3 @@ jobs:
           files: |
             M32DM7Converter_v9.0_Windows_x64.exe
             M32DM7Converter_v9.0_Windows_x64.zip
-
-  build-macos:
-    runs-on: macos-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Build macOS Universal Binary & Installer (.pkg / .zip)
-        run: |
-          mkdir -p M32DM7Converter.app/Contents/MacOS M32DM7Converter.app/Contents/Resources
-          cp AppIcon.icns M32DM7Converter.app/Contents/Resources/AppIcon.icns
-          cp LICENSE M32DM7Converter.app/Contents/Resources/LICENSE
-          clang++ -std=c++17 -O3 -mmacosx-version-min=11.0 -arch arm64 -arch x86_64 -lz -framework Cocoa -framework UniformTypeIdentifiers m32_dm7_gui.mm -o M32DM7Converter.app/Contents/MacOS/M32DM7Converter
-          chmod +x M32DM7Converter.app/Contents/MacOS/M32DM7Converter
-          codesign --force --deep --sign - M32DM7Converter.app
-          ditto -c -k --sequesterRsrc --keepParent M32DM7Converter.app M32DM7Converter_v9.0_macOS.zip
-          mkdir -p pkg_root/Applications && cp -R M32DM7Converter.app pkg_root/Applications/
-          pkgbuild --root pkg_root --identifier "com.lgprodaudio.m32dm7converter.pkg" --version "9.0" --install-location "/" M32DM7Converter_v9.0_macOS.pkg
-
-      - name: Upload macOS Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: M32DM7Converter-macOS-Universal
-          path: |
-            M32DM7Converter_v9.0_macOS.pkg
-            M32DM7Converter_v9.0_macOS.zip
-
-      - name: Attach macOS binaries to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            M32DM7Converter_v9.0_macOS.pkg
-            M32DM7Converter_v9.0_macOS.zip
