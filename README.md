@@ -9,7 +9,7 @@
 **Convertisseur bidirectionnel natif pour macOS (Universal Binary `arm64` + `x86_64`) et Windows 64-bit entre les consoles Midas M32 / Behringer X32 (`.scn`) et Yamaha DM7 (`.dm7f`).**
 
 ### 📦 Téléchargement & Installation
-Rendez-vous dans la section **[Releases](https://github.com)** pour télécharger l'installateur adapté à votre système :
+Rendez-vous dans la section **[Releases](https://github.comLGProd-Audio/M32-DM7-Converter/releases)** pour télécharger l'installateur adapté à votre système :
 - **macOS (Apple Silicon & Intel) :** `M32DM7Converter_v10.0_macOS.pkg` (installateur dans `/Applications`) ou `M32DM7Converter_v10.0_macOS.zip` (archive portable).
 - **Windows (64-bit) :** `M32DM7Converter_v10.0_Windows_x64.exe` (exécutable autonome) ou `M32DM7Converter_v10.0_Windows_x64.zip` (archive portable).
 
@@ -34,7 +34,7 @@ Rendez-vous dans la section **[Releases](https://github.com)** pour télécharge
 **Native bidirectional converter for macOS (Universal Binary `arm64` + `x86_64`) and Windows 64-bit between Midas M32 / Behringer X32 (`.scn`) and Yamaha DM7 (`.dm7f`) consoles.**
 
 ### 📦 Download & Installation
-Go to the **[Releases](https://github.com)** page to download your build:
+Go to the **[Releases](https://github.comLGProd-Audio/M32-DM7-Converter/releases)** page to download your build:
 - **macOS (Apple Silicon & Intel):** `M32DM7Converter_v10.0_macOS.pkg` (installer for `/Applications`) or `M32DM7Converter_v10.0_macOS.zip` (portable archive).
 - **Windows (64-bit):** `M32DM7Converter_v10.0_Windows_x64.exe` (standalone executable) or `M32DM7Converter_v10.0_Windows_x64.zip` (portable archive).
 
@@ -56,5 +56,5 @@ Go to the **[Releases](https://github.com)** page to download your build:
 ---
 
 ## 👤 Auteur & Licence / Author & License
-- **Développé par / Developed by:** [LGProd-Audio](https://github.com) — Décembre 2026
+- **Développé par / Developed by:** [LGProd-Audio](https://github.comLGProd-Audio) — Décembre 2026
 - **Licence / License:** GNU General Public License v3.0 (GNU GPLv3) — Voir [`LICENSE`](LICENSE).
