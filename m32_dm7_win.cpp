@@ -218,7 +218,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 }
             } else if (id == ID_BTN_ABOUT) {
                 int res = MessageBoxW(hwnd,
-                    L"M32 DM7 Converter — Version 9.0 Master (Windows x64)\n\n"
+                    L"M32 DM7 Converter — Version 10.0 Ultimate (Windows x64)\n\n"
                     L"Convertisseur bidirectionnel Midas M32-Edit <-> Yamaha DM7 Editor\n\n"
                     L"Développé par : LGProd-Audio\n"
                     L"Date : Décembre 2026\n"
@@ -251,7 +251,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     RegisterClassW(&wc);
 
     HWND hwnd = CreateWindowExW(0, L"M32DM7ConverterClass",
-        L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v9.0 Master — Licence GNU GPLv3)",
+        L"Convertisseur Midas M32-Edit <-> Yamaha DM7 Editor (v10.0 Ultimate — Licence GNU GPLv3)",
         WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
         CW_USEDEFAULT, CW_USEDEFAULT, 615, 325, nullptr, nullptr, hInst, nullptr);
 

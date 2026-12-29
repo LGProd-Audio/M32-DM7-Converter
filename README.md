@@ -1,4 +1,4 @@
-# M32 DM7 Converter — v9.0 Master (macOS & Windows)
+# M32 DM7 Converter — v10.0 Ultimate (macOS & Windows)
 
 🇫🇷 **Français** | 🇬🇧 **English**
 
@@ -10,8 +10,8 @@ Logiciel libre de conversion bidirectionnelle entre consoles **Midas M32 / Behri
 
 ### Téléchargement & Installation
 Consultez la page **[Releases](https://github.com)** pour récupérer votre version :
-- **Windows (x64) :** `M32DM7Converter_v9.0_Windows_x64.exe` (exécutable autonome) ou `M32DM7Converter_v9.0_Windows_x64.zip`.
-- **macOS (Universal Binary) :** `M32DM7Converter_v9.0_macOS.pkg` (installateur) ou `M32DM7Converter_v9.0_macOS.zip`.
+- **Windows (x64) :** `M32DM7Converter_v10.0_Windows_x64.exe` (exécutable autonome) ou `M32DM7Converter_v10.0_Windows_x64.zip`.
+- **macOS (Universal Binary) :** `M32DM7Converter_v10.0_macOS.pkg` (installateur) ou `M32DM7Converter_v10.0_macOS.zip`.
 
 ### Points clés
 - Lecture et écriture binaires directes des mémoires internes Yamaha (`Current`, sauvegarde et scènes).
@@ -26,8 +26,8 @@ Free bidirectional converter between **Midas M32 / Behringer X32** (`.scn`) and 
 
 ### Download & Installation
 Visit the **[Releases](https://github.com)** page to download your build:
-- **Windows (x64):** `M32DM7Converter_v9.0_Windows_x64.exe` (standalone executable) or `M32DM7Converter_v9.0_Windows_x64.zip`.
-- **macOS (Universal Binary):** `M32DM7Converter_v9.0_macOS.pkg` (installer) or `M32DM7Converter_v9.0_macOS.zip`.
+- **Windows (x64):** `M32DM7Converter_v10.0_Windows_x64.exe` (standalone executable) or `M32DM7Converter_v10.0_Windows_x64.zip`.
+- **macOS (Universal Binary):** `M32DM7Converter_v10.0_macOS.pkg` (installer) or `M32DM7Converter_v10.0_macOS.zip`.
 
 ### Key Features
 - Direct binary read/write of internal Yamaha memory blocks (`Current`, backup, and scene slots).
