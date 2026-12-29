@@ -42,9 +42,38 @@ M32DM7Converter --in "Accueil_Festival.dm7f" --out "Accueil_M32.scn"
 
 ## 🇬🇧 Application Overview
 
-**M32 DM7 Converter** is a free, standalone, native **C++17** utility built for live sound engineers and system techs. It provides **direct bidirectional conversion** between **Midas M32 / Behringer X32** scene/show files (`.scn` / `.shw`) and **Yamaha DM7 / DM7 Compact** project files (`.dm7f`), available for **macOS (Universal Binary `arm64` + `x86_64`)** and **Windows 64-bit**.
+**M32 DM7 Converter** is a free, fast, standalone **C++17** utility designed for live sound engineers, rental companies, and FOH/system technicians. It provides **direct bidirectional conversion** between **Midas M32 / Behringer X32** scene or show files (`.scn` / `.shw`) and **Yamaha DM7 / DM7 Compact** project files (`.dm7f`), without requiring physical consoles or third-party runtimes.
+
+Compiled natively for **macOS (Universal Binary Apple Silicon `arm64` + Intel `x86_64`)** and **Windows 64-bit**, it supports drag-and-drop GUI workflows as well as scriptable Command-Line Interface (CLI) execution.
+
+### 📊 Compatibility Matrix & Translated Parameters
+
+| Category | Midas M32 / Behringer X32 (`.scn` / `.shw`) | Yamaha DM7 / DM7 Compact (`.dm7f`) | Direction |
+| :--- | :--- | :--- | :---: |
+| **Inputs & Aux** | 32 Input Channels + 8 Aux In | Channels 1..32 + 33..40 (Names, Colors, Gains, +48V, Phase) | ⇄ |
+| **Stereo Linking** | `Channel Link` (1-2..31-32) & `Bus Link` | Native Stereo Pairs (`STEREO` / `MONO`) | ⇄ |
+| **Dynamics** | HPF, Gate (Threshold, Range, Att, Rel), Compressor | HPF, Gate, Compressor (Threshold, Ratio, Makeup, Att, Rel) | ⇄ |
+| **Equalization** | 4-band PEQ (Inputs/Buses) & 6-band PEQ (Main) | 4-band & 6-band Parametric EQ (`PEQ`, `LShv`, `HShv`, `LCut`, `HCut`) | ⇄ |
+| **Buses & Sends** | 16 Mix Sends (Pre/Post), 16 Buses, 6 Matrices, Main LR/M, 8 DCAs | 16 Mix Sends, Mix 1..16, Matrix 1..6, Stereo/Mono, DCA 1..8 | ⇄ |
+| **I/O Patching** | Scene input patch | Keep DM7 template patch or Remap to **Dante 1..32** | ➔ |
+| **Shows & FX** | Full `.shw` Show file & FX Racks 1..8 (31-band GEQ) | Injected into `Scene 001`..`Scene 030` + `_Rapport.txt` report | ➔ |
+
+### 💻 Command-Line Interface (CLI) Examples
+
+Alongside the bilingual (FR/EN) GUI featuring a live 32-channel preview table, you can automate conversions directly from your terminal or scripts:
+
+```bash
+# Convert an M32 scene (.scn) to Yamaha DM7 (.dm7f) with 1..32 Dante remapping
+M32DM7Converter --in "Concert.scn" --out "Concert_DM7.dm7f" --dante
+
+# Convert a complete M32/X32 Show (.shw) into a multi-scene Yamaha DM7 Show
+M32DM7Converter --in "Tour_2026.shw" --out "Tour_DM7.dm7f"
+
+# Export a Yamaha DM7 project (.dm7f) back to a Midas M32 scene (.scn)
+M32DM7Converter --in "Festival_FOH.dm7f" --out "Festival_M32.scn"
+```
 
 ### 📦 Downloads & License
-- **Releases:** [Download latest macOS (.pkg / .zip) & Windows (.exe / .zip) builds](https://github.com)
-- **Author:** [LGProd-Audio](https://github.com) — December 2026
+- **Releases:** https://github.com
+- **Author:** [LGProd-Audio](https://github.com "LGProd-Audio GitHub") — December 2026
 - **License:** GNU General Public License v3.0 (`GNU GPLv3`)
