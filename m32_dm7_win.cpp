@@ -66,6 +66,8 @@ void extractEmbeddedTemplate() {
     }
 }
 
+void loadInputPaths(const std::vector<fs::path>& paths);
+
 void updateLanguageUI(HWND hwnd) {
     if (g_isEnglish) {
         SetWindowTextW(hwnd, L"Midas M32-Edit <-> Yamaha DM7 Editor Converter (v12.0.0 Stage Edition — GNU GPLv3)");
@@ -94,6 +96,12 @@ void updateLanguageUI(HWND hwnd) {
         SetWindowTextW(hBtnAbout, L"À propos");
         SetWindowTextW(hBtnQuit, L"Quitter");
     }
+    if (!g_batchFiles.empty()) {
+        loadInputPaths(std::vector<fs::path>(g_batchFiles));
+    } else {
+        SetWindowTextW(hLblDir, g_isEnglish ? L"Mode: Waiting for source file or folder" : L"Mode : En attente d'un fichier ou dossier source");
+        SetWindowTextW(hEditPrev, g_isEnglish ? L"Channel preview (drag & drop a .scn, .shw, or .dm7f file to inspect)..." : L"Aperçu des tranches (glissez un fichier .scn, .shw ou .dm7f pour inspecter les voies)...");
+    }
 }
 
 void updatePreviewForPath(const fs::path& p) {
@@ -102,7 +110,7 @@ void updatePreviewForPath(const fs::path& p) {
     if (ext == ".shw") {
         auto shwScenes = parseM32ShowFile(toUtf8(p.wstring()));
         std::ostringstream oss;
-        oss << "Show Midas/Behringer (.shw) : " << shwScenes.size() << " scène(s) détectée(s) !\r\n";
+        oss << "Show Midas/Behringer (.shw) : " << shwScenes.size() << (g_isEnglish ? " scene(s) detected!\r\n" : " scène(s) détectée(s) !\r\n");
         oss << "----------------------------------------------------------------------------------\r\n";
         for (size_t s = 0; s < shwScenes.size(); ++s) {
             oss << "Scene " << std::setw(3) << (s + 1) << " : \"" << shwScenes[s].sceneName << "\" | Stereo Links: "
@@ -112,8 +120,8 @@ void updatePreviewForPath(const fs::path& p) {
     } else if (ext == ".scn") {
         ShowParseResult parsed = parseM32SceneFile(toUtf8(p.wstring()));
         std::ostringstream oss;
-        oss << "Scène : \"" << parsed.sceneName << "\" | Stereo Links: " << parsed.linkCount
-            << " | EQ actives: " << parsed.eqActive << " | Comp: " << parsed.dynActive << " | Sends: " << parsed.sendActive << "\r\n";
+        oss << (g_isEnglish ? "Scene: \"" : "Scène : \"") << parsed.sceneName << "\" | Stereo Links: " << parsed.linkCount
+            << (g_isEnglish ? " | Active EQs: " : " | EQ actives: ") << parsed.eqActive << " | Comp: " << parsed.dynActive << " | Sends: " << parsed.sendActive << "\r\n";
         oss << "----------------------------------------------------------------------------------\r\n";
         for (int i = 1; i <= 32; ++i) {
             const auto& st = parsed.strips["CH_" + std::to_string(i)];
@@ -126,7 +134,7 @@ void updatePreviewForPath(const fs::path& p) {
         }
         SetWindowTextW(hEditPrev, toWide(oss.str()).c_str());
     } else {
-        SetWindowTextW(hEditPrev, L"Fichier Yamaha DM7 (.dm7f) prêt pour extraction complète vers Midas M32 (.scn).");
+        SetWindowTextW(hEditPrev, g_isEnglish ? L"Yamaha DM7 (.dm7f) file ready for full extraction to Midas M32 (.scn)." : L"Fichier Yamaha DM7 (.dm7f) prêt pour extraction complète vers Midas M32 (.scn).");
     }
 }
 
